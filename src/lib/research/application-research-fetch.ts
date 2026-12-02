@@ -1,4 +1,4 @@
-import { reportResearchFailure } from "../ui/research-failure-reporting";
+import { reportPublicDataFailure } from "../ui/public-data-failure-reporting";
 import snapshotConfiguration from "@/data/research/application-research-snapshot.json";
 
 type Request = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -99,7 +99,7 @@ export function createApplicationResearchFetcher(config: ApplicationResearchConf
     return manifest;
     } catch (error) {
       failedUrls.add(url);
-      reportResearchFailure("research-manifest");
+      reportPublicDataFailure("research-manifest");
       throw error;
     }
   }
@@ -114,7 +114,7 @@ export function createApplicationResearchFetcher(config: ApplicationResearchConf
     init.signal?.throwIfAborted();
     const entry = manifest.files[relative];
     if (!entry) {
-      reportResearchFailure("research-missing");
+      reportPublicDataFailure("research-missing");
       throw new Error("This research snapshot does not include " + relative);
     }
     const timeout = AbortSignal.timeout(20000);
@@ -135,7 +135,7 @@ export function createApplicationResearchFetcher(config: ApplicationResearchConf
     return value;
     } catch (error) {
       failedUrls.add(url);
-      if (!init.signal?.aborted) reportResearchFailure("research-artifact");
+      if (!init.signal?.aborted) reportPublicDataFailure("research-artifact");
       throw error;
     }
   };

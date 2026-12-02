@@ -1,0 +1,35 @@
+{
+  "leaseId": "sentry-map-zip-20261202",
+  "baseSha": "8e2d5c9d59424fbca510d9445157ed019bca4135",
+  "branch": "codex/isitusa-sentry-map-zip-20261202",
+  "worktree": "C:/Code/project-isitusa-worktrees/sentry-map-zip-20261202",
+  "workerTaskId": "/root/isitusa",
+  "allowlist": [
+    "app/privacy/page.tsx",
+    "src/components/map-explorer.tsx",
+    "src/lib/data/runtime-fetch.ts",
+    "src/lib/geo/map-zip-request.ts",
+    "src/lib/research/application-research-fetch.ts",
+    "src/lib/ui/public-data-failure-reporting.ts",
+    "src/lib/ui/research-failure-reporting.ts",
+    "scripts/test-research-failure-reporting.ts",
+    "ops/national-research/receipts/sentry-map-zip-20261202/lease.json"
+  ],
+  "denylist": [
+    "src/data/**",
+    "public/**",
+    "ops/national-research/leases.json"
+  ],
+  "expectedOutputs": [
+    "Fixed-label dataset and ZIP faults",
+    "Local tests for malformed responses, aborts and consent"
+  ],
+  "retryPolicy": "No event retries. One report per fault class per page load.",
+  "expiresAt": "2026-12-03T23:59:59Z",
+  "completionCriteria": "Fixed failure reports verified without identifiers; MAIN owns integration and release.",
+  "skills": {
+    "orchestrator": "9f934116bc4f1ad80b3b61d805f4ad4c0070773ed3040c28e96098c74d888757",
+    "worker": "52f13ef7e2574a6428701c0fcc9d0512e313fe639adf826888490ce5a38a6b8b",
+    "version": "frozen-windows-bulk-validation-2026-07-30-r2"
+  }
+}

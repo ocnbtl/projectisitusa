@@ -1,5 +1,6 @@
 "use client";
 import { track } from "@/lib/ui/telemetry";
+import { lookupMapZip } from "@/lib/geo/map-zip-request";
 
 /* THESIS: An open field atlas where place leads and evidence stays within reach.
  * OWN-WORLD: Mineral canvas, teal county shading, glass controls, solid reading panels.
@@ -22,7 +23,7 @@ import { getDisplaySpecies } from "@/lib/ui/species-editorial";
 import { CATEGORY_OPTIONS } from "@/lib/constants";
 import { readEnvironments } from "@/lib/data/environment-filters";
 import { useReviewedMapData } from "@/lib/data/reviewed-map-store";
-import type { ExplorerSpecies, SpeciesCategory, SpeciesFilters, ZipLookupResult } from "@/lib/data/types";
+import type { ExplorerSpecies, SpeciesCategory, SpeciesFilters } from "@/lib/data/types";
 
 export function MapExplorer({ initialStore }: { initialStore?: ClientDataStorePayload }) {
   const params = useSearchParams();
@@ -110,10 +111,9 @@ export function MapExplorer({ initialStore }: { initialStore?: ClientDataStorePa
     const sequence = lookupSequence.current;
     setSearching(true); setZipStatus(null);
     try {
-      const response = await fetch("/api/lookup/zip", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ zip }), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
-      const payload = await response.json() as { ok: true; data: ZipLookupResult } | { ok: false; message: string };
+      const payload = await lookupMapZip(zip, controller.signal);
       if (sequence !== lookupSequence.current) return;
-      if (!response.ok || !payload.ok) { track("zip_search_completed",{surface:"map",outcome:"failed"}); setZipStatus(payload.ok ? "ZIP lookup failed. Try county search." : payload.message); return; }
+      if (!payload.ok) { track("zip_search_completed",{surface:"map",outcome:"failed"}); setZipStatus(payload.message); return; }
       track("zip_search_completed",{surface:"map",outcome:"found"}); setExpanded(true); update({ county: payload.data.countyFips, state: store?.countyIndex[payload.data.countyFips]?.stateCode ?? null }); setZipStatus(`${zip}: ${payload.data.countyName}`);
     } catch { if (sequence === lookupSequence.current) setZipStatus("ZIP lookup is unavailable. Search a county name or try again."); }
     finally { if (sequence === lookupSequence.current) { setSearching(false); lookupAbort.current = null; } }
