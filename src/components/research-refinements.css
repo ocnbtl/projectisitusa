@@ -94,3 +94,42 @@
   .research-state-flags > div > button, .research-state-flags > div > button::before { transition: none; }
   .research-state-flags > div > button[aria-pressed=true] { animation: none; }
 }
+
+.research-state-toolbar { display: none; }
+.research-picker-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1.5rem; }
+.research-picker-toolbar > .research-state-select, .research-picker-county { flex: 1 1 14rem; min-width: 0; }
+.research-page .national-counts span {
+  font-family: var(--font-display);
+  font-size: clamp(1.125rem, 1.6vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--foreground);
+}
+.research-page #source-operations-heading ~ .research-source-metric {
+  font: 600 clamp(1.5rem, 2.3vw, 2.35rem)/1.15 var(--font-display);
+  color: var(--foreground);
+}
+@media (min-width: 1024px) {
+  .research-picker-toolbar { justify-content: space-between; align-items: center; }
+  .research-state-toolbar, .research-picker-county .custom-select {
+    display: flex; align-items: center; gap: .75rem;
+  }
+  .research-state-toolbar button {
+    padding: .4rem .8rem; border: 1px solid var(--border); border-radius: 999px;
+    font-size: .875rem; line-height: 1.25;
+  }
+  .research-state-toolbar button:is(:hover,[aria-pressed=true]) {
+    background: var(--surface-strong); border-color: var(--accent);
+  }
+  .research-picker-county { flex: 0 1 22rem; }
+  .research-picker-county .custom-select-label { flex: none; margin: 0; }
+  .research-picker-county .custom-select-trigger { flex: 1; min-width: 0; }
+  .research-page .research-state-flags > div { margin-top: .75rem; }
+  .research-page .research-state-flags .picker-flag,
+  .research-page .research-state-flags .picker-abbreviation {
+    position: absolute; left: 0; right: 0; margin: 0 auto; text-align: center;
+  }
+  .research-page .research-state-flags .picker-flag { top: calc(50% - 14px); }
+  .research-page .research-state-flags .picker-flag img { display: block; height: 14px; width: 21px; object-fit: contain; }
+  .research-page .research-state-flags .picker-abbreviation { top: calc(50% + 2px); line-height: 12px; }
+}
