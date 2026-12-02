@@ -23,7 +23,7 @@ export default function AboutPage() {
           <h1 className="page-heading">Accessible invasive species research to protect the places you love</h1>
           <div className="about-mission-identity">
             <Image className="brand-art" src="/brand/v10/symbol-name.svg?v=1.005" alt="ISITUSA" width={90} height={116} unoptimized />
-            <p className="about-mission-copy">ISITUSA is an independent initiative established in the United States of America by environmentalists.</p>
+            <p className="about-mission-copy">ISITUSA is an independent initiative founded by environmentalists in the United States.</p>
           </div>
           <p className="about-lead">Our mission is to make invasive species research accessible, understandable, and useful to everyone. We connect people with accurate information about the species near them, helping communities take informed action to protect native biodiversity and the places they love.</p>
         </div>

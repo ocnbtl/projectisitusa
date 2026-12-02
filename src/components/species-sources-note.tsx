@@ -14,8 +14,9 @@ export function SpeciesSourcesNote() {
     </button>
     <div id={id} className="species-sources-body" data-open={open} aria-hidden={!open} ref={disclosure}>
       <div><div className="species-sources-copy">
-        <p>We bring together published research, public records, and observations from agencies, universities, scientific collections, and established observation programs. Each profile links to the sources behind its description, identification tips, and guidance.</p>
-        <p>We compare names so records about the same species stay together, then check the place and date behind each finding. A profile helps you learn about the species; its county records show where it has been reported. A missing record doesn’t mean a species is absent. We may not have reviewed that place yet, or an observation may never have been reported. Even a careful survey can miss a species, so showing that it is truly absent takes more evidence than an empty map.</p>
+        <p>We bring together published research and observations from public agencies, universities, and scientific collections. Sources include <span className="source-example"><img src="/source-logos/usfs.svg" alt="" />the U.S. Forest Service</span> and <span className="source-example"><img src="/source-logos/harvard.png" alt="" />Harvard’s Museum of Comparative Zoology</span>.</p>
+        <p>Each profile links to the sources behind its description, identification tips, and guidance. For county findings, we check the species name, place, and date so you can see where and when it was reported.</p>
+        <p>If a county has no matching record, the species may still live there. It may have gone unreported, or we may still be reviewing records for that area.</p>
         <nav aria-label="Learn about our research">
           <Link href="/approach">Our approach <ArrowRight size={15} aria-hidden="true"/></Link>
           <Link href="/data-sources">Data sources <ArrowRight size={15} aria-hidden="true"/></Link>

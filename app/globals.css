@@ -1580,3 +1580,38 @@ h1,h2,h3,h4,h5,h6{font-synthesis:none;font-kerning:normal}
 @media(prefers-reduced-motion:reduce){
  .atlas-topbar .map-search-panel,.atlas-topbar .atlas-filter-panel,.atlas-topbar .updates-popover,.atlas .atlas-legend,.atlas .legend-drawer{transition:none!important;transform:none}
 }
+
+.atlas .search-results button .search-profile-action, .research-state-flags { display: none; }
+.species-sources-copy .source-example { display: inline; white-space: normal; }
+.species-sources-copy .source-example img { display: inline-block; object-fit: contain; width: 1.35em; height: 1.35em; margin-inline: .15em; vertical-align: text-bottom; }
+@media (min-width: 1024px) {
+  .atlas .search-results button .search-mobile-arrow { display: none; }
+  .atlas .search-results button .search-profile-action { display: inline-flex; align-items: center; gap: .25rem; width: fit-content; padding: .4rem .55rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--surface-strong); color: var(--foreground); font-size: .75rem; }
+  .atlas .map-search-species .search-results button { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; gap: .35rem .65rem; border: 1px solid var(--border); border-radius: .8rem; margin-block: .35rem; padding: .65rem; }
+  .atlas .map-search-species .search-results button > span:nth-child(2) { display: contents; }
+  .atlas .map-search-species .search-avatar { grid-row: 1 / 3; }
+  .atlas .map-search-species .search-results strong, .atlas .map-search-species .scientific-name { grid-column: 2; }
+  .atlas .map-search-species .suggestion-count { grid-column: 3; grid-row: 1; text-align: right; }
+  .atlas .map-search-species .search-profile-action { grid-column: 3; grid-row: 2; justify-self: end; }
+  .species-page .directory-grid.directory-view-grid .refined-species-card { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: clamp(210px,16vw,300px) auto auto; grid-template-areas: "photo photo" "names meta" "credit action"; }
+  .species-page .directory-grid.directory-view-grid .directory-card-photo { height: 100%; }
+  .species-page .directory-grid.directory-view-grid .directory-card-meta { justify-items: end; text-align: right; }
+  .species-page .directory-grid.directory-view-grid .directory-card-credit { justify-self: end; }
+  .research-page .research-state-select { display: none; }
+  .research-page .research-state-flags { display: block; border: 0; padding: 0; min-width: 0; }
+  .research-state-flags legend { font-weight: 600; margin-bottom: .5rem; }
+  .research-state-flags > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(52px,1fr)); gap: .4rem; margin-top: .55rem; }
+  .research-state-flags button { display: inline-grid; justify-items: center; align-content: center; gap: .2rem; padding: .4rem; border: 1px solid var(--border); border-radius: .5rem; font-size: .8rem; min-height: 44px; }
+  .research-state-flags button[aria-pressed=true] { background: var(--surface-strong); border-color: var(--accent); }
+  .research-page .research-shared-state, .research-page .research-state-control { width: 100%; max-width: none; }
+  .research-page .national-counts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }
+  .research-source-overview > div { display: grid; grid-template-columns: minmax(12rem,1fr) 2fr; column-gap: 2rem; align-items: center; width: 100%; padding: 1.25rem; border: 1px solid var(--border); border-radius: 12px; }
+  .research-source-overview h2 { grid-row: span 2; }
+  .research-page .research-heading-copy > div, .research-page .research-heading-copy p { max-width: none; }
+  .about-page .about-opening .about-mission { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.25rem,3vw,3rem); align-items: center; }
+  .about-page .about-mission h1 { grid-column: 1 / -1; }
+  .about-page .about-mission .about-mission-identity { display: flex; align-items: center; gap: 1.25rem; }
+  .about-page .about-mission-identity .brand-art { width: clamp(100px,9vw,155px); height: auto; }
+  .about-page .about-mission-identity .about-mission-copy { font-size: clamp(1.15rem,1.4vw,1.65rem); max-width: 24ch; text-wrap: balance; }
+  .about-page .about-mission .about-lead { margin: 0; border: 1px solid var(--border); border-radius: 14px; padding: clamp(1rem,2vw,2rem); }
+}

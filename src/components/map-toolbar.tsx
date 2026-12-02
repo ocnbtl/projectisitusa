@@ -21,7 +21,7 @@ interface MapToolbarProps {
   onApplyFilters: (categories: SpeciesCategory[], environment: EnvironmentTag[], state: string | null) => void;
   onZipSearch: (zip: string) => void; onClearFilters: () => void;
 }
-type SearchResult = { id: string; label: string; detail: string; image?: string; credit?: string; count?: string; stateCode?: string };
+type SearchResult = { slug?: string; id: string; label: string; detail: string; image?: string; credit?: string; count?: string; stateCode?: string };
 const categoryOrder: SpeciesCategory[] = ["wildlife", "plants", "insects", "fungi-diseases"];
 function SearchAvatar({ src, kind, stateCode }: { src?: string; kind: "place" | "species"; stateCode?: string }) {
   const [failed, setFailed] = useState(false);
@@ -43,6 +43,7 @@ function SearchField({ kind, results, value, onChange, onChoose, onSubmit, busy 
     document.addEventListener("pointerdown", outside); return () => document.removeEventListener("pointerdown", outside);
   }, []);
   function choose(result: SearchResult) {
+    if (result.slug && window.matchMedia("(min-width: 1024px)").matches) { window.location.assign("/species/" + encodeURIComponent(result.slug)); return; }
     if (isZip) onSubmit?.(result.id); else onChoose(result.id);
     onChange(""); setActive(-1); setOpen(false);
     if (!window.matchMedia("(max-width:700px)").matches) input.current?.focus({ preventScroll: true });
@@ -68,7 +69,7 @@ function SearchField({ kind, results, value, onChange, onChoose, onSubmit, busy 
     <div className="search-suggestion-panel" data-open={open} aria-hidden={!open} inert={!open}>
       <div className="search-results" id={id} role="listbox" aria-label={kind === "place" ? "Matching counties" : "Matching species"}>
         {options.map((result,index) => <button id={id + "-" + index} key={result.id} type="button" role="option" aria-selected={active === index} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => choose(result)}>
-          <SearchAvatar src={result.image} kind={kind} stateCode={result.stateCode} /><span><strong>{result.label}</strong>{result.detail && <small className={kind === "species" ? "scientific-name" : ""}>{result.detail}</small>}{result.count && <small className="suggestion-count">{result.count}</small>}</span><ArrowUpRight size={15} aria-hidden="true" />
+          <SearchAvatar src={result.image} kind={kind} stateCode={result.stateCode} /><span><strong>{result.label}</strong>{result.detail && <small className={kind === "species" ? "scientific-name" : ""}>{result.detail}</small>}{result.count && <small className="suggestion-count">{result.count}</small>}</span><span className="search-profile-action">{isZip ? "Find county" : kind === "place" ? "County profile" : "Species profile"} <ArrowUpRight size={15} aria-hidden="true" /></span><ArrowUpRight className="search-mobile-arrow" size={15} aria-hidden="true" />
         </button>)}
         {!options.length && <div className="search-empty"><p>{kind === "place" ? "Try a county name with its state, or a five-digit ZIP." : "Try a common or scientific name."}</p></div>}
       </div>
@@ -108,7 +109,7 @@ export function MapToolbar(props: MapToolbarProps) {
     const q = speciesSearch.trim().toLowerCase();
     return props.species.filter(s => !q || speciesNameMatches(s, q))
       .sort((a,b) => (props.speciesCounts[b.id] ?? 0) - (props.speciesCounts[a.id] ?? 0) || a.commonName.localeCompare(b.commonName)).slice(0,12)
-      .map(s => ({ id:s.id, label:s.commonName, detail:[s.scientificName, matchedSpeciesName(s, q)].filter(Boolean).join(" · "), image:s.image?.thumbnail ?? s.image?.src, credit:s.image?.credit, count:props.dataReady ? (props.speciesCounts[s.id] ?? 0).toLocaleString() + (props.stateCode ? " counties in " + props.stateCode : " counties across the U.S.") : "County records loading" }));
+      .map(s => ({ id:s.id, slug:s.slug, label:s.commonName, detail:[s.scientificName, matchedSpeciesName(s, q)].filter(Boolean).join(" · "), image:s.image?.thumbnail ?? s.image?.src, credit:s.image?.credit, count:props.dataReady ? (props.speciesCounts[s.id] ?? 0).toLocaleString() + (props.stateCode ? " counties in " + props.stateCode : " counties across the U.S.") : "County records loading" }));
   }, [props.species,props.speciesCounts,props.stateCode,props.dataReady,speciesSearch]);
   useEffect(() => {
     function outside(e: PointerEvent) { if (!root.current?.contains(e.target as Node)) setFilterOpen(false); }

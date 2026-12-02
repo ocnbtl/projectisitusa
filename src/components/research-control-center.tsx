@@ -1,6 +1,7 @@
 "use client";
 import "./research-profile-flow.css";
 import "./research-refinements.css";
+import { StateFlag } from "./atlas/state-picker";
 import { ResearchSourceRibbon } from "./research-source-ribbon";
 import { ResearchDisclosure } from "./research-disclosure";
 
@@ -1160,7 +1161,7 @@ function SourceOperationsView({ summary }: { summary: ResearchSummaryFile }) {
 
   return (
     <section className="py-5" aria-labelledby="source-operations-heading">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div className="research-source-overview">
         <div>
           <h2
             id="source-operations-heading"
@@ -1384,6 +1385,13 @@ function isResearchSummaryFile(
   );
 }
 
+function ResearchStatePicker({ states, value, onChange }: { states: ResearchStateOption[]; value: string; onChange: (code: string) => void }) {
+  return <><div className="research-state-select"><SelectField stateFlags label="Choose a state" value={value} options={[{value:"ALL",label:"All states and D.C."},...states.map(s=>({value:s.stateCode,label:s.stateName}))]} onChange={onChange}/></div>
+    <fieldset className="research-state-flags"><legend>Choose a state</legend><button type="button" aria-pressed={value === "ALL"} onClick={()=>onChange("ALL")}>All states and D.C.</button>
+      <div>{states.map(state=><button key={state.stateCode} type="button" title={state.stateName} aria-label={state.stateName} aria-pressed={value === "ALL" || value === state.stateCode} onClick={()=>onChange(state.stateCode)}><StateFlag code={state.stateCode}/><span>{state.stateCode}</span></button>)}</div>
+    </fieldset></>;
+}
+
 function ResearchHeader({ availableStates, selectedStateCode, onStateChange, hideState = false }: {
   hideState?: boolean;
   availableStates: ResearchStateOption[];
@@ -1397,9 +1405,7 @@ function ResearchHeader({ availableStates, selectedStateCode, onStateChange, hid
         <p>Explore county findings, see the sources we have checked, or follow the research still ahead.</p>
         <nav className="discovery-reading-links" aria-label="Research guides"><Link href="/approach">Our approach <ArrowRight size={16} aria-hidden="true" /></Link><Link href="/data-sources">Our data sources <ArrowRight size={16} aria-hidden="true" /></Link></nav></div><aside className="research-hero-aside"><EditorialArt subject="research" /></aside></div>
       {!hideState && <div className="research-state-control">
-        <SelectField stateFlags label="1. Choose a state" value={selectedStateCode}
-          options={[{value:"ALL",label:"All states"},...availableStates.map(entry => ({ value: entry.stateCode, label: entry.stateName }))]}
-          onChange={onStateChange} />
+        <ResearchStatePicker states={availableStates} value={selectedStateCode} onChange={onStateChange}/>
 
       </div>}
     </header>
@@ -1476,7 +1482,7 @@ function ResearchControlCenterContent({
         </div>
       </div>
 
-      <div className="research-shared-state"><SelectField stateFlags label="Choose a state" value={summary.stateCode} options={[{value:"ALL",label:"All states"},...availableStates.map(entry=>({value:entry.stateCode,label:entry.stateName}))]} onChange={onStateChange}/></div>
+      <div className="research-shared-state"><ResearchStatePicker states={availableStates} value={summary.stateCode} onChange={onStateChange}/></div>
       {VIEW_OPTIONS.map((view) => (
         <div key={view.id} id={`research-panel-${view.id}`} role="tabpanel"
           tabIndex={0} aria-labelledby={`research-tab-${view.id}`} hidden={activeView !== view.id}>
@@ -1653,5 +1659,5 @@ function NationalCountyView({summary,availableStates,onStateChange}:{summary:Res
  const rows=summary.counties.filter(row=>row.name.toLowerCase().includes(query.toLowerCase()));
  const current=Math.min(page,Math.max(1,Math.ceil(rows.length/pageSize)));
  function openCounty(county:ResearchSummaryFile["counties"][number]){const state=county.name.slice(-2);onStateChange(state);const url=new URL(window.location.href);url.searchParams.set("county",county.countyFips);window.history.replaceState(null,"",url);}
- return <section className="national-county-view"><div className="national-counts"><div><strong>{availableStates.length}</strong><span>states & district</span></div><div><strong>{formatNumber(summary.summary.countyCount)}</strong><span>counties</span></div><div><strong>{formatNumber(summary.summary.verifiedPresent)}</strong><span>county–species findings</span></div></div><p>Explore all counties below, or choose a state to narrow the view. Findings may include historical records.</p><SearchField label="Find a county" placeholder="County name or state abbreviation" value={query} onChange={value=>{setQuery(value);setPage(1);}}/><div className="national-county-grid">{rows.slice((current-1)*pageSize,current*pageSize).map(row=><button type="button" key={row.countyFips} onClick={()=>openCounty(row)}><strong>{row.name}</strong><span>{formatNumber(row.verifiedPresent)} species recorded</span><ArrowRight size={17} aria-hidden="true"/></button>)}</div>{!rows.length&&<p>No counties match this search.</p>}<Pagination page={current} pageSize={pageSize} totalItems={rows.length} onPageChange={setPage} onPageSizeChange={size=>{setPageSize(size);setPage(1);}}/></section>;
+ return <section className="national-county-view"><div className="national-counts"><div><strong>{availableStates.filter(state=>state.stateCode !== "DC").length}</strong><span>states and Washington, D.C.</span></div><div><strong>{formatNumber(summary.summary.countyCount)}</strong><span>counties</span></div><div><strong>{formatNumber(summary.summary.verifiedPresent)}</strong><span>county–species findings</span></div></div><p>Explore all counties below, or choose a state to narrow the view. Findings may include historical records.</p><SearchField label="Find a county" placeholder="County name or state abbreviation" value={query} onChange={value=>{setQuery(value);setPage(1);}}/><div className="national-county-grid">{rows.slice((current-1)*pageSize,current*pageSize).map(row=><button type="button" key={row.countyFips} onClick={()=>openCounty(row)}><strong>{row.name}</strong><span>{formatNumber(row.verifiedPresent)} species recorded</span><ArrowRight size={17} aria-hidden="true"/></button>)}</div>{!rows.length&&<p>No counties match this search.</p>}<Pagination page={current} pageSize={pageSize} totalItems={rows.length} onPageChange={setPage} onPageSizeChange={size=>{setPageSize(size);setPage(1);}}/></section>;
 }
