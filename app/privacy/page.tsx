@@ -19,7 +19,7 @@ export default function Page() {
       <PrivacyControls />
       <details>
         <summary className="text-link">What we collect</summary>
-        <p>Google Analytics uses cookies to count visits, see where readers found us, and measure actions such as opening a source. PostHog site analytics is optional and uses random browser and visit IDs.</p>
+        <p>Google Analytics uses cookies to count visits, see where readers found us, and measure actions such as opening a source. PostHog site analytics is optional and uses random browser and visit IDs. When site analytics is enabled, Sentry receives a fixed error label if a public research file cannot be loaded or verified. The report omits the page address, county, search terms and browser identifiers.</p>
         <p>We keep search terms, form details, precise locations, and private workspace activity out of analytics. Masked session replay is optional and limited to About, Brand, Approach, Data sources and Credits. Heatmaps are optional and limited to About, Brand and Approach. Heatmaps retain only bounded pointer coordinates and fixed interaction types, without text, element identifiers or device metadata. Replay masks unreviewed text and inputs, skips forms, and is kept for 30 days.</p>
         <p>You can change your choices anytime. Turning analytics off stops future collection. Read the privacy policies for <a className="text-link" href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google</a> and <a className="text-link" href="https://posthog.com/privacy" target="_blank" rel="noreferrer">PostHog</a>.</p>
       </details>

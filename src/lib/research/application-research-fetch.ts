@@ -1,3 +1,4 @@
+import { reportResearchFailure } from "../ui/research-failure-reporting";
 import snapshotConfiguration from "@/data/research/application-research-snapshot.json";
 
 type Request = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -96,7 +97,11 @@ export function createApplicationResearchFetcher(config: ApplicationResearchConf
     }
     failedUrls.delete(url);
     return manifest;
-    } catch (error) { failedUrls.add(url); throw error; }
+    } catch (error) {
+      failedUrls.add(url);
+      reportResearchFailure("research-manifest");
+      throw error;
+    }
   }
   function getManifest() {
     if (!manifestPromise) manifestPromise = discover().catch(error => { manifestPromise = null; throw error; });
@@ -108,7 +113,10 @@ export function createApplicationResearchFetcher(config: ApplicationResearchConf
     const manifest = await getManifest();
     init.signal?.throwIfAborted();
     const entry = manifest.files[relative];
-    if (!entry) throw new Error("This research snapshot does not include " + relative);
+    if (!entry) {
+      reportResearchFailure("research-missing");
+      throw new Error("This research snapshot does not include " + relative);
+    }
     const timeout = AbortSignal.timeout(20000);
     const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
     const url = config.basePath + "/" + entry.path;
@@ -125,7 +133,11 @@ export function createApplicationResearchFetcher(config: ApplicationResearchConf
     const value = parse(bytes);
     failedUrls.delete(url);
     return value;
-    } catch (error) { failedUrls.add(url); throw error; }
+    } catch (error) {
+      failedUrls.add(url);
+      if (!init.signal?.aborted) reportResearchFailure("research-artifact");
+      throw error;
+    }
   };
 }
 

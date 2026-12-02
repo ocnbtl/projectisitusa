@@ -1,0 +1,32 @@
+{
+  "leaseId": "sentry-curated-production-20261202",
+  "baseSha": "03424349b4306a4c48fbf63abb41fbdc566dfa30",
+  "branch": "codex/isitusa-sentry-release-20261202",
+  "worktree": "C:/Code/project-isitusa-worktrees/sentry-curated-production-20261202",
+  "workerTaskId": "/root/isitusa",
+  "allowlist": [
+    "next.config.ts",
+    "app/privacy/page.tsx",
+    "src/lib/research/application-research-fetch.ts",
+    "src/lib/ui/research-failure-reporting.ts",
+    "scripts/test-research-failure-reporting.ts",
+    "ops/national-research/receipts/sentry-curated-production-20261202/lease.json"
+  ],
+  "denylist": [
+    "src/data/**",
+    "public/**",
+    "ops/national-research/leases.json"
+  ],
+  "expectedOutputs": [
+    "Production-only consent-gated Sentry signals",
+    "Local privacy and delivery checks"
+  ],
+  "retryPolicy": "No event retries. One report per fault class per page load.",
+  "expiresAt": "2026-12-03T23:59:59Z",
+  "completionCriteria": "Fixed failure reports verified without identifiers; MAIN owns integration and release.",
+  "skills": {
+    "orchestrator": "9f934116bc4f1ad80b3b61d805f4ad4c0070773ed3040c28e96098c74d888757",
+    "worker": "52f13ef7e2574a6428701c0fcc9d0512e313fe639adf826888490ce5a38a6b8b",
+    "version": "frozen-windows-bulk-validation-2026-07-30-r2"
+  }
+}
