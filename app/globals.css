@@ -1595,7 +1595,7 @@ h1,h2,h3,h4,h5,h6{font-synthesis:none;font-kerning:normal}
   .atlas .map-search-species .search-profile-action { grid-column: 3; grid-row: 2; justify-self: end; }
   .species-page .directory-grid.directory-view-grid .refined-species-card { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: clamp(210px,16vw,300px) auto auto; grid-template-areas: "photo photo" "names meta" "credit action"; }
   .species-page .directory-grid.directory-view-grid .directory-card-photo { height: 100%; }
-  .species-page .directory-grid.directory-view-grid .directory-card-meta { justify-items: end; text-align: right; }
+  .species-page .directory-grid.directory-view-grid .directory-card-meta { justify-self: end; justify-content: end; justify-items: end; align-self: start; text-align: right; }
   .species-page .directory-grid.directory-view-grid .directory-card-credit { justify-self: end; }
   .research-page .research-state-select { display: none; }
   .research-page .research-state-flags { display: block; border: 0; padding: 0; min-width: 0; }
@@ -1612,6 +1612,6 @@ h1,h2,h3,h4,h5,h6{font-synthesis:none;font-kerning:normal}
   .about-page .about-mission h1 { grid-column: 1 / -1; }
   .about-page .about-mission .about-mission-identity { display: flex; align-items: center; gap: 1.25rem; }
   .about-page .about-mission-identity .brand-art { width: clamp(100px,9vw,155px); height: auto; }
-  .about-page .about-mission-identity .about-mission-copy { font-size: clamp(1.15rem,1.4vw,1.65rem); max-width: 24ch; text-wrap: balance; }
+  .about-page .about-mission-identity .about-mission-copy { font-size: clamp(1rem,1.15vw,1.25rem); max-width: 29ch; text-wrap: balance; }
   .about-page .about-mission .about-lead { margin: 0; border: 1px solid var(--border); border-radius: 14px; padding: clamp(1rem,2vw,2rem); }
 }

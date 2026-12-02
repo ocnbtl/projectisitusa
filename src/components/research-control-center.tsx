@@ -1133,7 +1133,7 @@ function CountyResearchView({ summary, availableStates, onStateChange }: { summa
   );
 }
 
-function SourceOperationsView({ summary }: { summary: ResearchSummaryFile }) {
+function SourceOperationsView({ summary, states }: { summary: ResearchSummaryFile; states: ResearchStateOption[] }) {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -1170,7 +1170,7 @@ function SourceOperationsView({ summary }: { summary: ResearchSummaryFile }) {
             Research sources
           </h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            <strong className="research-source-total">{formatNumber(summary.sources.filter(source=>source.evidencePairCount>0||source.screenedSpeciesCount>0).length)}</strong> sources used {summary.stateCode === "ALL" ? "across the states" : "in "+summary.stateName}
+            <strong className="research-source-total">{formatNumber(summary.sources.filter(source=>source.evidencePairCount>0||source.screenedSpeciesCount>0).length)}</strong> sources used {summary.stateCode === "ALL" ? "across the system" : "in "+summary.stateName}
           </p>
           <p className="mt-2 max-w-3xl text-xs leading-5 text-[var(--muted)]">
             These sources have contributed county evidence or completed species checks in {summary.stateName}. A source check does not always produce a finding. Open a county record for its specific references.
@@ -1215,7 +1215,11 @@ function SourceOperationsView({ summary }: { summary: ResearchSummaryFile }) {
                 <td className="px-4 py-3">
                   <p className="font-medium text-[var(--foreground)]">{source.label}</p>
                   <p className="mt-0.5 text-xs text-[var(--muted)]">
-                    {source.authority}{source.stateCodes && <span className="source-state-list">Used in {source.stateCodes.join(", ")}</span>}
+                    {source.authority}{source.stateCodes && <span className="source-state-list"><strong>Used in</strong>
+                      <span className="source-state-flags">{states.filter(state => source.stateCodes?.includes(state.stateCode))
+                        .sort((a, b) => a.stateName.localeCompare(b.stateName, "en"))
+                        .map(state => <span key={state.stateCode} role="img" aria-label={state.stateName} title={state.stateName}><StateFlag code={state.stateCode}/></span>)}</span>
+                    </span>}
                   </p>
                 </td>
                 <td className="px-4 py-3 text-[var(--muted)]">{formatLabel(String(source.tier))}</td>
@@ -1388,7 +1392,7 @@ function isResearchSummaryFile(
 function ResearchStatePicker({ states, value, onChange }: { states: ResearchStateOption[]; value: string; onChange: (code: string) => void }) {
   return <><div className="research-state-select"><SelectField stateFlags label="Choose a state" value={value} options={[{value:"ALL",label:"All states and D.C."},...states.map(s=>({value:s.stateCode,label:s.stateName}))]} onChange={onChange}/></div>
     <fieldset className="research-state-flags"><legend>Choose a state</legend><button type="button" aria-pressed={value === "ALL"} onClick={()=>onChange("ALL")}>All states and D.C.</button>
-      <div>{states.map(state=><button key={state.stateCode} type="button" title={state.stateName} aria-label={state.stateName} aria-pressed={value === "ALL" || value === state.stateCode} onClick={()=>onChange(state.stateCode)}><StateFlag code={state.stateCode}/><span>{state.stateCode}</span></button>)}</div>
+      <div>{states.map(state=><button key={state.stateCode} type="button" title={state.stateName} aria-label={state.stateName} aria-pressed={value === state.stateCode} onClick={()=>onChange(state.stateCode)}><span className="picker-flag"><StateFlag code={state.stateCode}/></span><span>{state.stateCode}</span></button>)}</div>
     </fieldset></>;
 }
 
@@ -1487,7 +1491,7 @@ function ResearchControlCenterContent({
         <div key={view.id} id={`research-panel-${view.id}`} role="tabpanel"
           tabIndex={0} aria-labelledby={`research-tab-${view.id}`} hidden={activeView !== view.id}>
           {activeView === view.id && view.id === "county" ? summary.stateCode === "ALL" ? <NationalCountyView summary={summary} availableStates={availableStates} onStateChange={onStateChange}/> : <CountyResearchView summary={summary} availableStates={availableStates} onStateChange={onStateChange} /> : null}
-          {activeView === view.id && view.id === "sources" ? <SourceOperationsView summary={summary} /> : null}
+          {activeView === view.id && view.id === "sources" ? <SourceOperationsView summary={summary} states={availableStates} /> : null}
           {activeView === view.id && view.id === "queue" ? <QueueView summary={summary} /> : null}
         </div>
       ))}

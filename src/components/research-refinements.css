@@ -45,3 +45,52 @@
 @media (min-width: 1500px) {
   .reading-page.research-page .research-heading .research-heading-copy { grid-template-columns: minmax(0, 1fr) minmax(160px, 22%); }
 }
+
+.research-page .research-source-overview .research-source-total,
+.research-page .research-source-overview p:has(.research-source-total) { font-family: var(--font-display); }
+.source-state-list > strong { display: block; margin-bottom: .35rem; }
+.source-state-flags { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.source-state-flags > span { display: grid; place-items: center; width: 26px; height: 20px; }
+.source-state-flags img { width: 24px; height: 16px; object-fit: contain; }
+
+@media (min-width: 1024px) {
+  .research-page .research-state-flags > div {
+    grid-template-columns: repeat(26, minmax(0, 1fr));
+    gap: .35rem 0;
+    align-items: center;
+  }
+  .research-state-flags > div > button {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    justify-self: center;
+    width: min(46px, 92%);
+    aspect-ratio: 1;
+    min-height: 0;
+    padding: 0;
+    grid-template-rows: 14px 12px;
+    align-items: center;
+    align-content: center;
+    gap: 2px;
+    border-radius: 50%;
+    font-size: .66rem;
+    line-height: 12px;
+    transition: color 220ms ease, border-color 220ms ease;
+  }
+  .research-state-flags > div > button:nth-child(n+27) { left: 50%; }
+  .picker-flag { display: grid; place-items: center; width: 21px; height: 14px; }
+  .picker-flag img { width: 100%; height: 100%; object-fit: contain; }
+  .research-state-flags > div > button::before {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    background: var(--accent); transform-origin: bottom; transform: scaleY(0);
+    transition: transform 360ms cubic-bezier(.22,1,.36,1);
+  }
+  .research-state-flags > div > button:is(:hover,:focus-visible,[aria-pressed=true])::before { transform: scaleY(1); }
+  .research-state-flags > div > button:is(:hover,:focus-visible,[aria-pressed=true]) { color: var(--background); }
+  .research-state-flags > div > button[aria-pressed=true] { animation: confirm-state 300ms ease-out; }
+}
+@keyframes confirm-state { 50% { transform: scale(.92); } }
+@media (prefers-reduced-motion: reduce) {
+  .research-state-flags > div > button, .research-state-flags > div > button::before { transition: none; }
+  .research-state-flags > div > button[aria-pressed=true] { animation: none; }
+}
