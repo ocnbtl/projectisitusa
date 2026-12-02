@@ -36,3 +36,12 @@
 .dark .research-source-ribbon .source-logo-usgs,.dark .research-source-ribbon .source-logo-dark-light{filter:brightness(0) invert(1)}
 
 .light .research-source-ribbon .source-logo-usgs{filter:brightness(0)}
+
+@media (min-width: 1024px) {
+  .reading-page.research-page .research-shared-state,
+  .reading-page.research-page .research-state-control { max-width: none; }
+  .reading-page.research-page .research-heading .research-heading-copy > div > p { max-width: none; }
+}
+@media (min-width: 1500px) {
+  .reading-page.research-page .research-heading .research-heading-copy { grid-template-columns: minmax(0, 1fr) minmax(160px, 22%); }
+}
