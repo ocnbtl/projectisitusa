@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
@@ -14,7 +15,7 @@ export function SpeciesSourcesNote() {
     </button>
     <div id={id} className="species-sources-body" data-open={open} aria-hidden={!open} ref={disclosure}>
       <div><div className="species-sources-copy">
-        <p>We bring together published research and observations from public agencies, universities, and scientific collections. Sources include <span className="source-example"><img src="/source-logos/usfs.svg" alt="" />the U.S. Forest Service</span> and <span className="source-example"><img src="/source-logos/harvard.png" alt="" />Harvard’s Museum of Comparative Zoology</span>.</p>
+        <p>We bring together published research and observations from public agencies, universities, and scientific collections. Sources include <span className="source-example"><Image width={22} height={22} unoptimized src="/source-logos/usfs.svg" alt="" />the U.S. Forest Service</span> and <span className="source-example"><Image width={22} height={22} unoptimized src="/source-logos/harvard.png" alt="" />Harvard’s Museum of Comparative Zoology</span>.</p>
         <p>Each profile links to the sources behind its description, identification tips, and guidance. For county findings, we check the species name, place, and date so you can see where and when it was reported.</p>
         <p>If a county has no matching record, the species may still live there. It may have gone unreported, or we may still be reviewing records for that area.</p>
         <nav aria-label="Learn about our research">
