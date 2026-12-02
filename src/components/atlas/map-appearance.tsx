@@ -33,8 +33,8 @@ export function MapAppearance({ palette, onPaletteChange, bands, scope }: {
   }}>
     <div id={id + "-help"} className="legend-drawer" data-open={open === "help"} aria-hidden={open !== "help"}>
       <div><div className="legend-explanation"><h2>Reading the map</h2>
-        <p>Each county’s color shows how many different species have been recorded there. A species counts once, whether someone saw one individual or a thousand. The map doesn’t measure harm.</p>
-        <p>Zero means we have no county records that match your current filters. A species may still live there.</p>
+        <p>Each county’s color shows how many different species have been recorded there. A species counts once, whether someone saw one individual or a thousand. The map doesn’t measure the destruction or harm those species cause.</p>
+        <p>A county displaying zero counts means we have no records in our system that match your current filters. A species may still live there.</p>
       </div></div>
     </div>
     <div id={id + "-colors"} className="legend-drawer" data-open={open === "colors"} aria-hidden={open !== "colors"}>
