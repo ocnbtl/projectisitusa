@@ -63,7 +63,7 @@ export default async function SpeciesProfilePage({
 
 
   return (
-    <main id="main-content" className="reading-page species-profile">
+    <main id="main-content" className="reading-page species-profile" data-species-id={species.id} data-profile-path={`/species/${species.slug}`}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ ...speciesStructuredData(species), ...(editorial.summary ? { description: editorial.summary } : {}) }).replace(/</g, "\\u003c") }} />
       <nav aria-label="Species navigation" className="profile-back-nav">
         <Link href="/species" className="text-link inline-flex min-h-11 items-center gap-2">

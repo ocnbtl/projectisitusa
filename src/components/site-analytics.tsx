@@ -6,6 +6,7 @@ import { ANALYTICS_CHOICE_EVENT, analyticsChoice, analyticsRoute, privacySignal,
 import { stopOptionalCapture, syncReplay } from "@/lib/ui/session-replay";
 import { googleAnalyticsChoice, googleMeasurementConfigured, measurementPolicyHardBlocked, resolveGoogleAnalyticsDefault, setGoogleAnalyticsChoice, syncGooglePage } from "@/lib/ui/google-measurement";
 import { optionalAnalyticsExcluded } from "@/lib/ui/analytics-privacy";
+import { afterProfileRender } from "@/lib/ui/profile-pageview";
 import styles from "./analytics-consent.module.css";
 
 export function PrivacyChoicesButton({ className }: { className?: string }) {
@@ -69,10 +70,15 @@ export function SiteAnalytics() {
   }, [pathname, revision]);
   useEffect(() => {
     if (choice !== "yes" || privatePage) { visit.current = null; return; }
+    let cancelPending = () => {};
     const start = () => {
+      cancelPending();
       if (!visit.current || visit.current.path !== pathname || visit.current.left) {
-        track("$pageview", {}, pathname);
-        visit.current = { path: pathname, started: Date.now(), left: false };
+        cancelPending = afterProfileRender(pathname, analyticsRoute(pathname) === "/species/[species]", speciesId => {
+          if (location.pathname !== pathname) return;
+          track("$pageview", speciesId ? { species_id: speciesId } : {}, pathname);
+          visit.current = { path: pathname, started: Date.now(), left: false };
+        });
       }
     };
     start();
@@ -85,7 +91,7 @@ export function SiteAnalytics() {
         $prev_pageview_duration: Math.min(86400, Math.max(0, (Date.now() - current.started) / 1000)),
       }, pathname);
     };
-    const hide = () => { flush(); leave(); };
+    const hide = () => { cancelPending(); flush(); leave(); };
     const show = (event: PageTransitionEvent) => { if (event.persisted) start(); };
     let lastActivity = Date.now(), seconds = 0, ticks = 0;
     const depths = new Set<number>();
@@ -106,7 +112,7 @@ export function SiteAnalytics() {
     }, 5000);
     window.addEventListener("pagehide", hide); window.addEventListener("pageshow", show);
     window.addEventListener("pointerdown", active, { passive: true }); window.addEventListener("keydown", active); window.addEventListener("scroll", scroll, { passive: true }); document.addEventListener("visibilitychange", visibility);
-    return () => { flush(); if (location.pathname !== pathname) leave(); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", show); clearInterval(timer); window.removeEventListener("pointerdown", active); window.removeEventListener("keydown", active); window.removeEventListener("scroll", scroll); document.removeEventListener("visibilitychange", visibility); };
+    return () => { cancelPending(); flush(); if (location.pathname !== pathname) leave(); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", show); clearInterval(timer); window.removeEventListener("pointerdown", active); window.removeEventListener("keydown", active); window.removeEventListener("scroll", scroll); document.removeEventListener("visibilitychange", visibility); };
   }, [pathname, choice, privatePage]);
   return null;
 }
