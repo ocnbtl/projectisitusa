@@ -100,13 +100,18 @@
 .species-sources-body{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows 440ms cubic-bezier(.4,0,.2,1),opacity 280ms ease,visibility 0s 440ms}
 .species-sources-body[data-open=true]{grid-template-rows:1fr;visibility:visible;opacity:1;transition:grid-template-rows 480ms cubic-bezier(.22,1,.36,1),opacity 320ms ease,visibility 0s}
 .species-sources-body>div{min-height:0;overflow:hidden}
-.species-page .species-sources-copy{padding:0 14px 14px}
-.species-page .species-sources-copy p{max-width:none;margin:0 0 12px;font-family:var(--font-body);font-size:14px;line-height:1.65;text-wrap:pretty}
-.species-sources-copy nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
-.species-sources-copy nav a{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;min-height:42px;border:1px solid var(--border);border-radius:8px;font-size:12px;text-decoration:none;background:var(--surface)}
-.species-sources-copy nav a:hover{background:var(--surface-strong);border-color:var(--accent)}
-.species-sources-copy nav a svg{flex:none;transition:transform 220ms ease}
-.species-sources-copy nav a:hover svg{transform:translateX(3px)}
+.species-page .species-sources-copy{container-type:inline-size;padding:0 14px 14px}
+.species-source-row{display:grid;grid-template-columns:minmax(0,1fr) 9.5rem;gap:16px;align-items:center}
+.species-source-row + .species-source-row{margin-top:16px}
+@container (max-width:32rem){
+ .species-source-row{grid-template-columns:minmax(0,1fr);gap:6px}
+ .species-source-row a{justify-self:start}
+}
+.species-page .species-sources-copy p{max-width:none;margin:0;font-family:var(--font-body);font-size:14px;line-height:1.65;text-wrap:pretty}
+.species-source-row a{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;min-height:42px;border:1px solid var(--border);border-radius:8px;font-size:12px;text-decoration:none;background:var(--surface)}
+.species-source-row a:hover{background:var(--surface-strong);border-color:var(--accent)}
+.species-source-row a svg{flex:none;transition:transform 220ms ease}
+.species-source-row a:hover svg{transform:translateX(3px)}
 .species-filter-content .species-filter-hint{grid-column:1/-1;margin:0;color:var(--muted);font-size:12px;line-height:1.5}
 .species-filter-content>footer{margin-top:-6px}
 .research-filter-group{min-width:0;margin:0;padding:0;border:0}
@@ -123,8 +128,6 @@
 @media(max-width:700px){
  .species-page .species-sources-note{grid-column:1/-1;grid-row:2;max-width:none;margin:0}
  .species-sources-trigger{font-size:12px;padding:10px 12px}
- .species-sources-copy nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- .species-sources-copy nav a:last-child{grid-column:1/-1}
  .research-page .research-heading .research-heading-copy{grid-template-columns:minmax(0,1.35fr) minmax(90px,.65fr);gap:14px 10px}
  .research-page .research-heading-copy>div:first-child{grid-column:1;grid-row:1;align-self:center}
  .research-page .research-hero-aside{display:contents}
@@ -134,5 +137,5 @@
  .research-filter-group button{padding:8px 10px;font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){
- .species-sources-body,.species-sources-trigger svg,.species-sources-copy nav a svg,.research-mobile-sort .research-sort-direction-icon,.custom-select-trigger>svg{transition:none}
+ .species-sources-body,.species-sources-trigger svg,.species-source-row a svg,.research-mobile-sort .research-sort-direction-icon,.custom-select-trigger>svg{transition:none}
 }
