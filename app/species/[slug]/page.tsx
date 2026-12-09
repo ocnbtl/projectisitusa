@@ -26,6 +26,17 @@ export function generateStaticParams() {
   return [];
 }
 
+const searchCopyBySlug = new Map([
+  ["pinus-wallichiana", {
+    title: "Pinus wallichiana (Himalayan Pine): U.S. Records",
+    description: "Explore U.S. county records for Bhutan pine, also called Himalayan white pine. Compare its common names and follow the original sources."
+  }],
+  ["codium-fragile-ssp-fragile", {
+    title: "Codium fragile subsp. fragile: U.S. Invasive Listing",
+    description: "Check the U.S. register entry for this subspecies of oyster thief, how its scientific names relate, and what the available county records show."
+  }]
+]);
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const source = speciesBySlug.get(speciesSlugAliases.get(slug) ?? slug);
@@ -34,7 +45,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const names = getSpeciesNames(species.id).names.filter(entry => entry.kind === "common").slice(0,3).map(entry => entry.name);
   const title = getSpeciesNames(species.id).warning || species.commonName === species.scientificName ? species.scientificName : species.commonName + " (" + species.scientificName + ")";
   const description = "Explore " + title + (names.length ? ", also known as " + names.join(", ") : "") + ". Find identification guidance, recorded occurrences and naming references.";
-  return { title: title + " | ISITUSA", description, alternates: { canonical: "/species/" + species.slug }, openGraph: { title, description, url: "/species/" + species.slug } };
+  const searchCopy = searchCopyBySlug.get(species.slug);
+  return {
+    title: (searchCopy?.title ?? title) + " | ISITUSA",
+    description: searchCopy?.description ?? description,
+    alternates: { canonical: "/species/" + species.slug },
+    openGraph: { title, description, url: "/species/" + species.slug }
+  };
 }
 
 export default async function SpeciesProfilePage({
