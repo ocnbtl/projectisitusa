@@ -1,7 +1,8 @@
 // The optional SDK gets a best-effort, one-shot transport. Failed telemetry is
 // intentionally discarded, never retried after a later privacy withdrawal.
 type Kind = "replay" | "heatmaps";
-type Gates = Record<Kind, () => boolean> & {token?:string; frame?: (props: Record<string, unknown>) => boolean; aggregate?: () => boolean; aggregateEvents?:readonly string[]};
+type SnapshotDispatch = { body: string; complete: (ok: boolean) => void };
+type Gates = Record<Kind, () => boolean> & {token?:string; snapshot?: (event: unknown) => SnapshotDispatch | null; aggregate?: () => boolean; aggregateEvents?:readonly string[]};
 const generation = { replay: 0, heatmaps: 0 };
 let recordingBoundary = Date.now();
 export function replayStart() { return recordingBoundary; }
@@ -45,10 +46,12 @@ export function installOptionalTransport(checks: Gates) {
     // The site's existing hand-written aggregate sender is separate from the SDK.
     // It validates its own closed event/property schema and current site choice.
     let raw: unknown;
+    let plain = true;
     try {
       const body = await textBody(init?.body);
       try { raw=JSON.parse(body); }
       catch {
+        plain = false;
         const encoded=new URLSearchParams(body).get("data");
         if (!encoded) return acknowledge();
         try {raw=JSON.parse(encoded);} catch {raw=JSON.parse(atob(encoded));}
@@ -78,22 +81,38 @@ export function installOptionalTransport(checks: Gates) {
       const next = event.event === "$snapshot" ? "replay" : event.event === "$$heatmap" ? "heatmaps" : undefined;
       if (!next || (kind && kind !== next) || !gates[next]()) return acknowledge();
       if (started[next] !== generation[next]) return acknowledge();
-      if (next === "replay" && !gates.frame?.(event.properties)) return acknowledge();
       kind=next;
     }
     if (!kind || !gates[kind]() || started[kind] !== generation[kind]) return acknowledge();
+    // SDK 1.438.7 sends a single plain JSON recording envelope via /s/.
+    // Do not reinterpret alternate formats or partially validate a batch.
+    let dispatch: SnapshotDispatch | null | undefined;
+    const prior=init?.signal || (input instanceof Request ? input.signal : undefined);
+    if (prior?.aborted) return acknowledge();
+    if (kind === "replay") {
+      if (!plain || payload !== raw || Array.isArray(raw) || new URL(url, location.href).pathname !== "/s/") return acknowledge();
+      dispatch = gates.snapshot?.(raw);
+      if (!dispatch || started.replay !== generation.replay || !gates.replay()) return acknowledge();
+      input = "https://us.i.posthog.com/s/";
+      init = { method: "POST", body: dispatch.body, headers: { "Content-Type": "application/json" },
+        credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" };
+    }
     const controller=new AbortController();
     active.set(controller,kind);
-    const prior=init?.signal || (input instanceof Request ? input.signal : undefined);
     const cancel=()=>controller.abort();
     if (prior?.aborted) controller.abort();
     else prior?.addEventListener("abort",cancel,{once:true});
     const timeout=setTimeout(()=>controller.abort(),10000);
+    let ok = false;
     try {
       // No keepalive: pagehide cancels instead of leaking a queued unload send.
-      await original(input,{...init,signal:controller.signal,keepalive:false});
+      const response = await original(input,{...init,signal:controller.signal,keepalive:false});
+      ok = response.ok && !controller.signal.aborted;
     } catch { /* Network failure and withdrawal both discard optional data. */ }
-    finally {clearTimeout(timeout);active.delete(controller);prior?.removeEventListener("abort",cancel);}
+    finally {
+      clearTimeout(timeout);active.delete(controller);prior?.removeEventListener("abort",cancel);
+      dispatch?.complete(ok);
+    }
     // Local acknowledgement suppresses the SDK retry queue, not a delivery claim.
     return acknowledge();
   };

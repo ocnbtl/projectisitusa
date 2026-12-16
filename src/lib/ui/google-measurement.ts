@@ -4,6 +4,7 @@ const measurementId = process.env.NEXT_PUBLIC_ISITUSA_GA4_ID || "";
 const choiceKey = "isitusa.google-analytics-choice.v1";
 const analyticsChoiceKey = "isitusa.analytics-choice.v1";
 const siteOnlyKey = "isitusa.analytics-choice.site-only.v1";
+export const preferenceKey = siteOnlyKey;
 const cookiePrefix = "isitusa_ga4";
 const framePath = "/measurement/ga4.html";
 const pages = new Map([
@@ -96,14 +97,13 @@ export function measurementPolicyAllowsCapture():boolean {
 export function measurementPolicyHardBlocked():boolean {return policyKnown && policyBlocked;}
 
 function legacyAllOff() {
-  return localStorage.getItem(siteOnlyKey) !== "yes" && localStorage.getItem(analyticsChoiceKey) === "no";
+  return !/^yes(?::[0-9]+)?$/.test(localStorage.getItem(siteOnlyKey) || "") && localStorage.getItem(analyticsChoiceKey) === "no";
 }
 
 export function preserveLegacyGoogleChoice() {
   // The previous interface used this setting as a master opt-out. Preserve
   // that decision before reusing the existing setting for PostHog alone.
   if (legacyAllOff() && localStorage.getItem(choiceKey) === null) localStorage.setItem(choiceKey, "no");
-  localStorage.setItem(siteOnlyKey, "yes");
 }
 
 export function resolveGoogleAnalyticsDefault({ settingsOnly = false }: { settingsOnly?: boolean } = {}) {

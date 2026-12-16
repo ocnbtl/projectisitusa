@@ -1,6 +1,6 @@
 import { isPrivateAnalyticsRoute, optionalAnalyticsExcluded } from "./analytics-privacy";
 import { abortOptionalRequests } from "./capture-transport";
-import { clearPublicArea, eligiblePublicDefault, measurementPolicyAllowsCapture, preserveLegacyGoogleChoice, publicPageArea, trackGoogleEvent } from "./google-measurement";
+import { clearPublicArea, eligiblePublicDefault, measurementPolicyAllowsCapture, preserveLegacyGoogleChoice, publicPageArea, trackGoogleEvent, preferenceKey } from "./google-measurement";
 
 // Explicit aggregate events only. Separately consented replay lives in session-replay.ts.
 export const ANALYTICS_CHOICE_KEY = "isitusa.analytics-choice.v1";
@@ -120,18 +120,67 @@ export function privacySignal(): boolean {
   return typeof navigator !== "undefined" && (navigator.doNotTrack === "1" || (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true);
 }
 let withdrawn = false, replayWithdrawn = false, heatmapWithdrawn = false;
+// Keep a local count of preference changes in the existing site-only setting.
+// No clock, random ID, new key, or transmitted revision. A pending marker
+// disables optional capture while the other tab is still updating choices.
+function preferenceReady() {
+  const saved = localStorage.getItem(preferenceKey);
+  if (saved && /^yes:[1-9][0-9]{0,11}$/.test(saved)) {
+    // A committed choice cannot silently become a regional grant after a
+    // partial storage deletion. Earlier schemas may legitimately omit keys.
+    return [ANALYTICS_CHOICE_KEY, HEATMAP_CHOICE_KEY].every(key => {
+      const value = localStorage.getItem(key);
+      return value === "yes" || value === "no";
+    });
+  }
+  return saved === null || saved === "yes" || saved === "yes:0" || saved === "legacy:0";
+}
+// A bare legacy grant must be distinguishable from an intervening legacy
+// "no" then "yes" even if the storage event has not yet fired. Only seal a
+// pre-existing grant before a fresh view or recorder start, never at dispatch.
+export function prepareRecordingChoice() {
+  if (!replayChoice()) return;
+  try {
+    const previous = localStorage.getItem(preferenceKey);
+    if (previous !== null && previous !== "yes") return;
+    if (localStorage.getItem(REPLAY_CHOICE_KEY) !== "yes") return;
+    const sealed = previous === "yes" ? "yes:0" : "legacy:0";
+    localStorage.setItem(preferenceKey, sealed);
+    if (localStorage.getItem(preferenceKey) === sealed && localStorage.getItem(REPLAY_CHOICE_KEY) === "yes") {
+      localStorage.setItem(REPLAY_CHOICE_KEY, "yes:0");
+    }
+  } catch { replayWithdrawn = true; }
+}
+export function recordingRevision(): string | undefined {
+  try {
+    const revision = localStorage.getItem(preferenceKey);
+    const replay = localStorage.getItem(REPLAY_CHOICE_KEY);
+    const site = localStorage.getItem(ANALYTICS_CHOICE_KEY);
+    if (site !== null && site !== "yes" && site !== "no") return;
+    if (revision === null || revision === "yes") {
+      if (replay !== null || !eligiblePublicDefault("replay")) return;
+    } else if (!preferenceReady() || replay !== "yes:" + revision.split(":")[1]) return;
+    if (revision !== localStorage.getItem(preferenceKey)) return;
+    return JSON.stringify([revision, replay, site]);
+  } catch { return; }
+}
 export function analyticsChoice(): AnalyticsChoice | null {
   if (typeof window === "undefined") return null;
   if (withdrawn || privacySignal() || optionalAnalyticsExcluded()) return "no";
-  try { const value = localStorage.getItem(ANALYTICS_CHOICE_KEY); if(!measurementPolicyAllowsCapture())return value==="no"?"no":null; return value === "yes" || value === "no" ? value : eligiblePublicDefault() ? "yes" : null; } catch { return "no"; }
+  try { if (!preferenceReady()) return "no"; const value = localStorage.getItem(ANALYTICS_CHOICE_KEY); if(!measurementPolicyAllowsCapture())return value==="no"?"no":null; return value === "yes" || value === "no" ? value : eligiblePublicDefault() ? "yes" : null; } catch { return "no"; }
 }
 export function replayChoice(): boolean {
   if (typeof window === "undefined" || privacySignal() || optionalAnalyticsExcluded() || !measurementPolicyAllowsCapture() || replayWithdrawn) return false;
-  try { const value = localStorage.getItem(REPLAY_CHOICE_KEY); return value === "yes" || value === "no" ? value === "yes" : eligiblePublicDefault("replay"); } catch { return false; }
+  try {
+    const saved = localStorage.getItem(preferenceKey);
+    if ((saved === null || saved === "yes") && localStorage.getItem(REPLAY_CHOICE_KEY) === "yes") return true;
+    return !!recordingRevision();
+  } catch { return false; }
 }
 export function heatmapChoice(): boolean {
   if (typeof window === "undefined" || privacySignal() || optionalAnalyticsExcluded() || !measurementPolicyAllowsCapture() || heatmapWithdrawn) return false;
   try {
+    if (!preferenceReady()) return false;
     const value=localStorage.getItem(HEATMAP_CHOICE_KEY);
     if(value==="yes"||value==="no")return value==="yes";
     // Earlier Turn all off choices must not become a new heatmap grant.
@@ -141,24 +190,98 @@ export function heatmapChoice(): boolean {
 }
 export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatmaps = false) {
   abortOptionalRequests();
+  recordableView = undefined;
   withdrawn = value === "no";
   if (withdrawn) forgetPublicView();
   heatmapWithdrawn = !heatmaps;
   try {
+    const old = localStorage.getItem(preferenceKey);
+    const revision = Number(old?.split(":")[1] || "0") + 1;
+    if (!Number.isSafeInteger(revision) || revision < 1 || revision > 999999999999) throw Error("Invalid preference revision");
     preserveLegacyGoogleChoice();
-    replayWithdrawn = !replay;
+    const pending = "pending:" + revision;
+    localStorage.setItem(preferenceKey, pending);
+    if (localStorage.getItem(preferenceKey) !== pending) throw Error("Preference write interrupted");
     localStorage.setItem(ANALYTICS_CHOICE_KEY, value);
-    localStorage.setItem(REPLAY_CHOICE_KEY, replay ? "yes" : "no");
+    localStorage.setItem(REPLAY_CHOICE_KEY, replay ? "yes:" + revision : "no");
     localStorage.setItem(HEATMAP_CHOICE_KEY, heatmaps ? "yes" : "no");
     if (value === "no") { localStorage.removeItem(ID_KEY); localStorage.removeItem(SESSION_KEY); }
-  } catch { /* Storage denial disables capture. */ }
+    if (localStorage.getItem(preferenceKey) !== pending ||
+        localStorage.getItem(ANALYTICS_CHOICE_KEY) !== value ||
+        localStorage.getItem(REPLAY_CHOICE_KEY) !== (replay ? "yes:" + revision : "no") ||
+        localStorage.getItem(HEATMAP_CHOICE_KEY) !== (heatmaps ? "yes" : "no")) throw Error("Preference write interrupted");
+    localStorage.setItem(preferenceKey, "yes:" + revision);
+    if (localStorage.getItem(preferenceKey) !== "yes:" + revision) throw Error("Preference commit interrupted");
+    replayWithdrawn = !replay;
+  } catch {
+    withdrawn = replayWithdrawn = heatmapWithdrawn = true;
+    forgetPublicView();
+    for (const key of [ANALYTICS_CHOICE_KEY, REPLAY_CHOICE_KEY, HEATMAP_CHOICE_KEY]) {
+      try { localStorage.setItem(key, "no"); } catch { /* Storage unavailable. */ }
+    }
+    for (const key of [ID_KEY, SESSION_KEY]) {
+      try { localStorage.removeItem(key); } catch { /* Storage unavailable. */ }
+    }
+  }
   window.dispatchEvent(new Event(ANALYTICS_CHOICE_EVENT));
 }
 // Per-document bookkeeping only. Neither value is persisted.
 let consumedLanding = false;
-let currentView: { path: string; id: string; session: string } | undefined;
+let currentView: { path: string; id: string; session: string; started: number } | undefined;
+let expiresAt = 0;
+// A measured view is eligible for a joint recording only if both choices
+// covered that view. Granting permission later cannot upgrade it.
+let recordableView: typeof currentView;
+let viewRevision: string | undefined;
+let viewChanged: (() => void) | undefined;
+// Only public information pages. No atlas location searches, checkout, intake,
+// subscriptions, authentication or team pages enter a recording.
+export function replayRouteAllowed(path: string): boolean {
+  return ["/about", "/brand", "/approach", "/data-sources", "/credits"].includes(path);
+}
+export function publicCaptureRouteAllowed(): boolean {
+  return typeof window !== "undefined"
+    && ["https://isitusa.com", "https://www.isitusa.com"].includes(location.origin)
+    && location.href === location.origin + location.pathname
+    && !location.search && !location.hash && replayRouteAllowed(location.pathname)
+    && !document.querySelector("main form, main textarea, main select, main [contenteditable], main iframe, main [data-private]")
+    && publicInputsAllowed();
+}
+function publicInputsAllowed():boolean {
+  if (!document.querySelector("main input")) return true;
+  if (location.pathname!=="/brand" || typeof document.querySelectorAll!=="function") return false;
+  const inputs=Array.from(document.querySelectorAll<HTMLInputElement>("main input"));
+  const names=new Set(["symbol-color","symbol-name-color","wordmark-color","full-name-color"]);
+  const colors=new Set(["green","black","white"]);
+  return inputs.length>0 && inputs.length<=12 && inputs.every(input=>input.type==="radio" && names.has(input.name) && colors.has(input.value));
+}
+export function watchPublicView(fn: () => void) {
+  if (!viewChanged && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", releaseView);
+    window.addEventListener("storage", e => {
+      if (e.key === SESSION_KEY && currentPublicView()) {
+        // A routine heartbeat from another tab need not release this view.
+        try { if (JSON.parse(e.newValue || "null")?.id === currentView?.session) return; } catch { /* invalidate */ }
+      }
+      if (!e.key || [SESSION_KEY, ID_KEY, ANALYTICS_CHOICE_KEY, REPLAY_CHOICE_KEY, preferenceKey, "isitusa.analytics-exclude.v1"].includes(e.key)) {
+        recordableView = undefined;
+        abortOptionalRequests("replay");
+      }
+    });
+  }
+  viewChanged = fn;
+}
+export function currentRecordingView() {
+  return recordableView && currentPublicView() === recordableView && replayChoice() && viewRevision &&
+      viewRevision === recordingRevision() ? recordableView : undefined;
+}
+export function recordingDeadline() { return expiresAt; }
+function releaseView() {
+  currentView = recordableView = undefined;
+  abortOptionalRequests("replay");
+}
 export function forgetPublicView() {
-  currentView = undefined;
+  releaseView();
   clearPublicArea();
 }
 // Only report diagnostic events for an observed, unexpired public view.
@@ -168,10 +291,14 @@ export function currentPublicView() {
   try {
     const session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
     const now = Date.now();
-    if (session?.id === currentView.session && localStorage.getItem(ID_KEY) === currentView.id &&
+    if (session?.id === currentView.session && session.started === currentView.started &&
+        localStorage.getItem(ID_KEY) === currentView.id &&
         Number.isFinite(session.started) && Number.isFinite(session.last) &&
         session.started <= session.last && session.last <= now &&
-        now - session.last <= 1800000 && now - session.started < 86400000) return currentView;
+        now - session.last <= 1800000 && now - session.started < 86400000) {
+      expiresAt = Math.min(session.last + 1800001, session.started + 86400000);
+      return currentView;
+    }
   } catch { /* No storage means no diagnostic. */ }
 }
 let renderedMissingPath: string | undefined;
@@ -221,10 +348,14 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
     const family = trafficFamily(navigator.userAgent || "");
     session.last = now; session.count++; minuteCount++;
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    const candidate = event === "$pageview" && eligible && publicCaptureRouteAllowed();
+    if (candidate) prepareRecordingChoice();
+    const linkable = candidate && replayChoice() ? recordingRevision() : undefined;
     const body = JSON.stringify({ api_key: ANALYTICS_TOKEN, distinct_id: id, event, timestamp: new Date(now).toISOString(), properties: {
       ...entry, $raw_user_agent: family,
       ...(diagnostic ? {} : safeProperties(properties)),
       ...(event === "$pageview" && eligible ? { ...publicPageArea(), isitusa_signals_version: 1 } : {}),
+      ...(linkable ? { isitusa_replay_link_version: 1 } : {}),
       ...(event === "$rageclick" ? { isitusa_signals_version: 1, interaction: "repeated_public_control" } : {}),
       ...(event === "$exception" ? {
         isitusa_signals_version: 1, $lib: "web",
@@ -240,8 +371,15 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
       $geoip_disable: true, $ip: "0.0.0.0", ip: "0.0.0.0", schema_version: 1, environment: "production",
       viewport: window.innerWidth < 640 ? "phone" : window.innerWidth < 1024 ? "tablet" : "desktop",
     } });
-    if (event === "$pageview") currentView = eligible ? { path: requested, id, session: session.id } : undefined;
-    if (event === "$pageleave" && requested === currentView?.path) currentView = undefined;
+    if (currentView && (currentView.id !== id || currentView.session !== session.id ||
+        (event === "$pageleave" && requested === currentView.path))) releaseView();
     void fetch("https://us.i.posthog.com/i/v0/e/", { method: "POST", body, headers: { "Content-Type": "text/plain" }, credentials: "omit", referrerPolicy: "no-referrer", keepalive: true }).catch(() => {});
+    if (event === "$pageview") {
+      if (currentView) releaseView();
+      currentView = eligible ? { path: requested, id, session: session.id, started: session.started } : undefined;
+      recordableView = linkable ? currentView : undefined;
+      viewRevision = linkable;
+      viewChanged?.();
+    }
   } catch { /* Analytics must never block a visitor's task. */ }
 }

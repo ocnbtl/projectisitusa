@@ -149,11 +149,11 @@ export function PrivacyControls() {
     setAnalyticsChoice(site ? "yes" : "no", replay, heatmaps);
     stopOptionalCapture();
     syncGooglePage(location.pathname);
-    setMessage("Your choices apply now and are saved in this browser.");
+    setMessage("The checkboxes above show your current settings for this tab.");
   };
   return <section id="privacy-choices" className={styles.notice} aria-labelledby="privacy-choices-title" data-private>
     <h2 id="privacy-choices-title">Your Privacy Choices</h2>
-    <p>Control each service separately. Changes apply immediately and stay saved in this browser.</p>
+    <p>Choose which services to allow. If your browser can’t save your choices, you may need to set them again on your next visit.</p>
     {!ready ? <p role="status">Checking your saved choices...</p> : <PrivacyNotice initialSite={analyticsChoice()==="yes"} initialReplay={replayChoice()} initialHeatmaps={heatmapChoice()} google={googleMeasurementConfigured?googleAnalyticsChoice():undefined} googleChecking={false} browserSignal={privacySignal() || optionalAnalyticsExcluded() || measurementPolicyHardBlocked()} onDismiss={()=>{}} onSave={save}/>}
     <p role="status" aria-live="polite">{message}</p>
     <noscript>Optional analytics cannot run without JavaScript.</noscript>
@@ -172,8 +172,8 @@ export function PrivacyNotice({initialSite,initialReplay,initialHeatmaps=false,g
     <fieldset disabled={browserSignal || googleChecking}>
       <legend>Optional measurement</legend>
       {google!==undefined && <label className={styles.option}><input type="checkbox" checked={!browserSignal && google} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:initialHeatmaps,google:e.target.checked})}/><span>Google Analytics<small>Counts visits and public browsing actions.</small></span></label>}
-      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialSite} onChange={e=>onSave({site:e.target.checked,replay:initialReplay,heatmaps:initialHeatmaps})}/><span>Site analytics<small>Counts visits, returns, approximate city and region, repeat clicks and error categories.</small></span></label>
-      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialReplay} onChange={e=>onSave({site:initialSite,replay:e.target.checked,heatmaps:initialHeatmaps})}/><span>Masked session replay<small>Covers About, Brand, Approach, Data sources and Credits. Uses separate IDs and excludes inputs, private content and estimated locations.</small></span></label>
+      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialSite} onChange={e=>onSave({site:e.target.checked,replay:initialReplay,heatmaps:initialHeatmaps})}/><span>Site analytics<small>Counts visits, return visits, repeated clicks and script errors. Page views can include your approximate location, even with replay off.</small></span></label>
+      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialReplay} onChange={e=>onSave({site:initialSite,replay:e.target.checked,heatmaps:initialHeatmaps})}/><span>Masked session replay<small>Records masked activity on About, Brand, Approach, Data sources and Credits. When site analytics is also on, we can link a new recording to your visit, browser ID and approximate location. Forms and private pages are excluded.</small></span></label>
       <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialHeatmaps} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:e.target.checked})}/><span>Heatmaps<small>Counts pointer positions on About, Brand and Approach, without text or element identifiers.</small></span></label>
     </fieldset>
     <div className={styles.actions}><button type="button" onClick={()=>onSave({site:false,replay:false,heatmaps:false,google:false})}>Turn all off</button></div>
