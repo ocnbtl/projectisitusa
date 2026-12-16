@@ -23,10 +23,11 @@ export function newSessionId(now: number): string {
   return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
 }
 export type AnalyticsChoice = "yes" | "no";
-export const EVENTS = ["$pageview", "$pageleave", "$web_vitals", "site_active", "page_engagement", "scroll_depth", "county_selected", "map_filter_changed", "zip_search_completed", "species_search_completed", "species_opened", "directory_view_changed", "evidence_opened", "source_opened", "county_card_downloaded", "signup_requested", "signup_request_accepted", "signup_request_failed", "sighting_started", "sighting_submitted", "sighting_failed", "contribution_method_selected", "checkout_started", "checkout_opened", "checkout_failed", "crypto_address_copied"] as const;
+export const EVENTS = ["$pageview", "$pageleave", "$web_vitals", "site_active", "page_engagement", "scroll_depth", "county_selected", "map_filter_changed", "zip_search_completed", "species_search_completed", "species_opened", "directory_view_changed", "participation_clicked", "evidence_opened", "source_opened", "county_card_downloaded", "signup_requested", "signup_request_accepted", "signup_request_failed", "sighting_started", "sighting_submitted", "sighting_failed", "contribution_method_selected", "checkout_started", "checkout_opened", "checkout_failed", "crypto_address_copied"] as const;
 export type AnalyticsEvent = typeof EVENTS[number];
 export type EventProperties = Record<string, string | number | boolean | undefined>;
 const ENUMS: Record<string, readonly string[]> = {
+  destination: ["join", "report", "volunteer", "support"],
   surface: ["map", "directory", "species", "research", "support", "join", "report"],
   outcome: ["found", "empty", "failed"], view: ["rows", "grid", "compact"],
   frequency: ["once", "monthly"], method: ["card", "crypto"], asset: ["BTC", "ETH", "SOL", "XMR", "XRP", "USDC"],
@@ -37,6 +38,7 @@ export function resultBucket(count: number) { return count < 1 ? "0" : count <= 
 export function analyticsRoute(pathname: string): string | null {
   if (isPrivateAnalyticsRoute(pathname)) return null;
   if (["/", "/species", "/research", "/about", "/support", "/join", "/report", "/privacy", "/terms", "/brand", "/approach", "/data-sources", "/credits", "/observations"].includes(pathname)) return pathname;
+  if (/^\/species\/page\/(?:[2-9]|[1-9]\d+)\/?$/.test(pathname)) return "/species";
   if (/^\/species\/[^/]+\/?$/.test(pathname)) return "/species/[species]";
   return "/not-found";
 }
@@ -54,6 +56,65 @@ export function safeProperties(properties: EventProperties): EventProperties {
   }
   return result;
 }
+// Only stable categories. Neither the original address nor the full browser string leaves this function.
+export function trafficFamily(ua: string): string | undefined {
+  for (const bot of ["Googlebot", "bingbot", "DuckDuckBot", "GPTBot", "HeadlessChrome", "facebookexternalhit", "Pinterestbot", "Lighthouse"]) {
+    if (new RegExp("\\b" + bot + "\\b", "i").test(ua)) return bot;
+  }
+  if (/bot|crawler|spider|headless|automati|monitor|preview|webdriver|puppeteer|playwright/i.test(ua)) return;
+  for (const family of ["EdgiOS", "EdgA", "Edg", "OPR", "SamsungBrowser", "Firefox", "FxiOS", "CriOS", "Chrome", "Safari"]) {
+    if (new RegExp("\\b" + family + "/[0-9]").test(ua)) return family;
+  }
+}
+
+export function entryFields(search: string, referrer: string): EventProperties {
+  const missing = { traffic_channel: "Unknown" };
+  const q = new URLSearchParams(search);
+  const source = q.get("utm_source")?.toLowerCase() || "";
+  const medium = q.get("utm_medium")?.toLowerCase() || "";
+  const social = ["instagram", "facebook", "pinterest", "reddit", "youtube", "tiktok", "linkedin", "x"];
+  const engines = ["google", "bing", "duckduckgo", "yahoo", "brave"];
+  if (q.has("utm_source") || q.has("utm_medium") || q.has("utm_campaign") || q.has("gclid") || q.has("msclkid")) {
+    if (q.getAll("utm_source").length !== 1 || q.getAll("utm_medium").length !== 1) return missing;
+    if (["cpc", "ppc", "paid", "paid_social", "display"].includes(medium)) return { traffic_channel: "Paid tag" };
+    if (q.has("gclid") || q.has("msclkid")) return missing;
+    if (social.includes(source) && ["social", "organic_social", "organic-social", "organic"].includes(medium))
+      return { traffic_channel: "Organic social", traffic_source: source, utm_source: source, utm_medium: "social" };
+    if (engines.includes(source) && medium === "organic")
+      return { traffic_channel: "Organic search", traffic_source: source, utm_source: source, utm_medium: "organic" };
+    if (["newsletter", "isitusa"].includes(source) && medium === "email")
+      return { traffic_channel: "Email", traffic_source: source, utm_source: source, utm_medium: "email" };
+    return missing;
+  }
+  if (!referrer) return { traffic_channel: "Direct / no referrer", $referrer: "$direct", $referring_domain: "$direct" };
+  try {
+    const url = new URL(referrer);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return missing;
+    const host = url.hostname.replace(/^www\./, "");
+    if (host === "isitusa.com" || host.endsWith(".isitusa.com")) return missing;
+    const aliases: Record<string, string> = {
+      "google.com": "google", "google.ca": "google", "google.co.uk": "google", "google.com.au": "google",
+      "bing.com": "bing", "duckduckgo.com": "duckduckgo", "search.yahoo.com": "yahoo", "search.brave.com": "brave",
+      "instagram.com": "instagram", "l.instagram.com": "instagram", "facebook.com": "facebook", "m.facebook.com": "facebook",
+      "l.facebook.com": "facebook", "pinterest.com": "pinterest", "reddit.com": "reddit", "tiktok.com": "tiktok",
+      "linkedin.com": "linkedin", "x.com": "x", "youtube.com": "youtube", "chatgpt.com": "chatgpt",
+      "perplexity.ai": "perplexity", "gemini.google.com": "gemini", "copilot.microsoft.com": "copilot",
+    };
+    if (!Object.prototype.hasOwnProperty.call(aliases, host)) return { traffic_channel: "Other referral" };
+    const label = aliases[host];
+    return { traffic_channel: social.includes(label) ? "Organic social" : engines.includes(label) ? "Organic search" : "AI referral",
+      traffic_source: label, $referring_domain: host, $referrer: "https://" + host + "/" };
+  } catch { return missing; }
+}
+
+export function participationDestination(href: string, origin: string) {
+  try {
+    const url = new URL(href, origin);
+    if (url.origin !== origin || url.username || url.password) return;
+    return /^\/(join|volunteer|report|support)\/?$/.exec(url.pathname)?.[1];
+  } catch { return; }
+}
+
 export function privacySignal(): boolean {
   return typeof navigator !== "undefined" && (navigator.doNotTrack === "1" || (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true);
 }
@@ -90,28 +151,56 @@ export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatm
   } catch { /* Storage denial disables capture. */ }
   window.dispatchEvent(new Event(ANALYTICS_CHOICE_EVENT));
 }
+// Per-document bookkeeping only. Neither value is persisted.
+let consumedLanding = false;
+let renderedMissingPath: string | undefined;
+function landingForThisDocument(): EventProperties {
+  const missing = { traffic_channel: "Unknown" };
+  if (consumedLanding) return missing;
+  try {
+    const navigation = window.performance?.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (navigation && (navigation.type !== "navigate" || new URL(navigation.name).pathname !== window.location.pathname)) return missing;
+    return entryFields(window.location.search, document.referrer);
+  } catch { return missing; }
+}
 let minuteStart = 0, minuteCount = 0;
 export function track(event: AnalyticsEvent, properties: EventProperties = {}, page?: string, receipt?: string): void {
   if (typeof window === "undefined" || !EVENTS.includes(event)) return;
-  trackGoogleEvent(event, properties, receipt);
+  if (event !== "participation_clicked") trackGoogleEvent(event, properties, receipt);
   if (analyticsChoice() !== "yes") return;
-  const route = analyticsRoute(page ?? window.location.pathname);
+  const requested = page ?? window.location.pathname;
+  let route = analyticsRoute(requested);
   if (!analyticsRoute(window.location.pathname)) return;
   if (!route || !["isitusa.com", "www.isitusa.com"].includes(window.location.hostname)) return;
+  // Keep the previous view's classification through route cleanup, including
+  // a leave that runs after the next document tree has already rendered.
+  const isCurrent = requested === window.location.pathname;
+  const missing = isCurrent && typeof document !== "undefined" && !!document.querySelector?.("main#main-content.not-found-page");
+  if (event === "$pageview" && isCurrent) renderedMissingPath = missing ? requested : undefined;
+  if (missing || renderedMissingPath === requested) route = "/not-found";
+  if (route === "/not-found" && event === "participation_clicked") return;
   const now = Date.now();
   if (now - minuteStart >= 60000) { minuteStart = now; minuteCount = 0; }
   if (minuteCount >= 30) return;
   try {
     let id = localStorage.getItem(ID_KEY);
     if (!id || !UUID.test(id)) { id = crypto.randomUUID(); localStorage.setItem(ID_KEY, id); }
-    let session: { id: string; last: number; count: number; started: number } | null = null;
+    let session: { id: string; last: number; count: number; started: number; hasEntry?: boolean } | null = null;
     try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { /* Replace malformed state. */ }
     if (!session || !SESSION_UUID.test(session.id) || !Number.isFinite(session.last) || !Number.isFinite(session.started) || !Number.isFinite(session.count) || now < session.last || now - session.last > 1800000 || now - session.started >= 86400000) session = { id: newSessionId(now), last: now, started: now, count: 0 };
     if (session.count >= 500) return;
+    const firstView = event === "$pageview" && session.hasEntry !== true;
+    const entry = firstView ? landingForThisDocument() : {};
+    if (event === "$pageview") consumedLanding = true;
+    if (firstView) session.hasEntry = true;
+    const family = trafficFamily(navigator.userAgent || "");
     session.last = now; session.count++; minuteCount++;
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
     const body = JSON.stringify({ api_key: ANALYTICS_TOKEN, distinct_id: id, event, timestamp: new Date(now).toISOString(), properties: {
-      ...safeProperties(properties), $current_url: "https://isitusa.com" + route, $pathname: route,
+      ...entry, $raw_user_agent: family,
+      ...safeProperties(properties),
+      ...(event === "$pageleave" ? { $prev_pageview_pathname: route } : {}),
+      $current_url: "https://isitusa.com" + route, $pathname: route,
       $host: "isitusa.com", $session_id: session.id, $process_person_profile: false, $is_identified: false,
       $geoip_disable: true, $ip: "0.0.0.0", ip: "0.0.0.0", schema_version: 1, environment: "production",
       viewport: window.innerWidth < 640 ? "phone" : window.innerWidth < 1024 ? "tablet" : "desktop",

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReportWebVitals } from "next/web-vitals";
 import { usePathname } from "next/navigation";
-import { ANALYTICS_CHOICE_EVENT, analyticsChoice, analyticsRoute, privacySignal, replayChoice, heatmapChoice, setAnalyticsChoice, track, type AnalyticsChoice } from "@/lib/ui/telemetry";
+import { ANALYTICS_CHOICE_EVENT, analyticsChoice, analyticsRoute, participationDestination, privacySignal, replayChoice, heatmapChoice, setAnalyticsChoice, track, type AnalyticsChoice } from "@/lib/ui/telemetry";
 import { stopOptionalCapture, syncReplay } from "@/lib/ui/session-replay";
 import { googleAnalyticsChoice, googleMeasurementConfigured, measurementPolicyHardBlocked, resolveGoogleAnalyticsDefault, setGoogleAnalyticsChoice, syncGooglePage } from "@/lib/ui/google-measurement";
 import { optionalAnalyticsExcluded } from "@/lib/ui/analytics-privacy";
@@ -61,7 +61,16 @@ export function SiteAnalytics() {
   useLayoutEffect(() => {
     void syncReplay();
     const stopBeforeNavigation = () => stopOptionalCapture();
-    const navigation = (event: Event) => { if (event.target instanceof Element && event.target.closest("a[href]")) stopBeforeNavigation(); };
+    const navigation = (event: Event) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!link) return;
+      stopBeforeNavigation();
+      if (!(link instanceof HTMLAnchorElement) || event.defaultPrevented || !event.isTrusted ||
+          link.closest("form, [contenteditable], [data-private], [role=dialog]") || link.hasAttribute("download")) return;
+      const destination = participationDestination(link.href, location.origin);
+      if (destination && analyticsRoute(location.pathname) && analyticsRoute(location.pathname) !== "/not-found")
+        track("participation_clicked", { destination });
+    };
     document.addEventListener("click", navigation, true);
     window.addEventListener("popstate", stopBeforeNavigation);
     window.addEventListener("pagehide", stopBeforeNavigation);

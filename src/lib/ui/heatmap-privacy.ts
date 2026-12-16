@@ -20,7 +20,12 @@ export function cleanHeatmap(event:CaptureEvent, path:string, token:string):Capt
     }
   }
   if (!points.length || points.length>500) return null;
-  const properties:Record<string,unknown>={token,$heatmap_data:{[canonical]:points},$current_url:canonical,$geoip_disable:true,$ip:"0.0.0.0",$process_person_profile:false,$is_identified:false};
+  // PostHog requires both dimensions. Send only the same 16 CSS pixel bins
+  // used for its point grid. Reject missing or implausible geometry.
+  if (typeof window === "undefined") return null;
+  const width = window.innerWidth, height = window.innerHeight;
+  if (![width, height].every(n => Number.isFinite(n) && n >= 16 && n <= 16384)) return null;
+  const properties:Record<string,unknown>={$viewport_width:Math.round(width/16)*16,$viewport_height:Math.round(height/16)*16,token,$heatmap_data:{[canonical]:points},$current_url:canonical,$geoip_disable:true,$ip:"0.0.0.0",$process_person_profile:false,$is_identified:false};
   for(const key of ["distinct_id","$session_id","$window_id"]){const value=event.properties[key];if(typeof value==="string" && (key==="distinct_id"?anonymousId:uuid).test(value))properties[key]=value;}
   const clean:CaptureEvent={event:"$$heatmap",properties};
   if(typeof event.uuid==="string" && uuid.test(event.uuid))clean.uuid=event.uuid;
