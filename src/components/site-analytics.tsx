@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReportWebVitals } from "next/web-vitals";
 import { usePathname } from "next/navigation";
-import { ANALYTICS_CHOICE_EVENT, analyticsChoice, analyticsRoute, participationDestination, privacySignal, replayChoice, heatmapChoice, setAnalyticsChoice, track, type AnalyticsChoice } from "@/lib/ui/telemetry";
+import { ANALYTICS_CHOICE_EVENT, analyticsChoice, analyticsRoute, forgetPublicView, participationDestination, privacySignal, replayChoice, heatmapChoice, setAnalyticsChoice, track, type AnalyticsChoice } from "@/lib/ui/telemetry";
 import { stopOptionalCapture, syncReplay } from "@/lib/ui/session-replay";
 import { googleAnalyticsChoice, googleMeasurementConfigured, measurementPolicyHardBlocked, resolveGoogleAnalyticsDefault, setGoogleAnalyticsChoice, syncGooglePage } from "@/lib/ui/google-measurement";
 import { optionalAnalyticsExcluded } from "@/lib/ui/analytics-privacy";
+import { observePublicSignals } from "@/lib/ui/public-signals";
 import { afterProfileRender } from "@/lib/ui/profile-pageview";
 import styles from "./analytics-consent.module.css";
 
@@ -38,7 +39,9 @@ export function SiteAnalytics() {
     const sync = () => {
       // Abort queued/in-flight visual data synchronously, including another tab.
       stopOptionalCapture();
-      setChoice(analyticsChoice());
+      const current = analyticsChoice();
+      if (current === "no") forgetPublicView();
+      setChoice(current);
       syncGooglePage(location.pathname);
       setRevision(n => n + 1);
     };
@@ -79,6 +82,7 @@ export function SiteAnalytics() {
   }, [pathname, revision]);
   useEffect(() => {
     if (choice !== "yes" || privatePage) { visit.current = null; return; }
+    const stopSignals = observePublicSignals(pathname);
     let cancelPending = () => {};
     const start = () => {
       cancelPending();
@@ -121,7 +125,7 @@ export function SiteAnalytics() {
     }, 5000);
     window.addEventListener("pagehide", hide); window.addEventListener("pageshow", show);
     window.addEventListener("pointerdown", active, { passive: true }); window.addEventListener("keydown", active); window.addEventListener("scroll", scroll, { passive: true }); document.addEventListener("visibilitychange", visibility);
-    return () => { cancelPending(); flush(); if (location.pathname !== pathname) leave(); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", show); clearInterval(timer); window.removeEventListener("pointerdown", active); window.removeEventListener("keydown", active); window.removeEventListener("scroll", scroll); document.removeEventListener("visibilitychange", visibility); };
+    return () => { stopSignals(); cancelPending(); flush(); if (location.pathname !== pathname) leave(); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", show); clearInterval(timer); window.removeEventListener("pointerdown", active); window.removeEventListener("keydown", active); window.removeEventListener("scroll", scroll); document.removeEventListener("visibilitychange", visibility); };
   }, [pathname, choice, privatePage]);
   return null;
 }
@@ -168,8 +172,8 @@ export function PrivacyNotice({initialSite,initialReplay,initialHeatmaps=false,g
     <fieldset disabled={browserSignal || googleChecking}>
       <legend>Optional measurement</legend>
       {google!==undefined && <label className={styles.option}><input type="checkbox" checked={!browserSignal && google} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:initialHeatmaps,google:e.target.checked})}/><span>Google Analytics<small>Counts visits and public browsing actions.</small></span></label>}
-      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialSite} onChange={e=>onSave({site:e.target.checked,replay:initialReplay,heatmaps:initialHeatmaps})}/><span>Site analytics<small>Measures public browsing with random browser and visit IDs.</small></span></label>
-      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialReplay} onChange={e=>onSave({site:initialSite,replay:e.target.checked,heatmaps:initialHeatmaps})}/><span>Masked session replay<small>Recordings cover About, Brand, Approach, Data sources and Credits. Inputs and private content are excluded.</small></span></label>
+      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialSite} onChange={e=>onSave({site:e.target.checked,replay:initialReplay,heatmaps:initialHeatmaps})}/><span>Site analytics<small>Counts visits, returns, approximate city and region, repeat clicks and error categories.</small></span></label>
+      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialReplay} onChange={e=>onSave({site:initialSite,replay:e.target.checked,heatmaps:initialHeatmaps})}/><span>Masked session replay<small>Covers About, Brand, Approach, Data sources and Credits. Uses separate IDs and excludes inputs, private content and estimated locations.</small></span></label>
       <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialHeatmaps} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:e.target.checked})}/><span>Heatmaps<small>Counts pointer positions on About, Brand and Approach, without text or element identifiers.</small></span></label>
     </fieldset>
     <div className={styles.actions}><button type="button" onClick={()=>onSave({site:false,replay:false,heatmaps:false,google:false})}>Turn all off</button></div>

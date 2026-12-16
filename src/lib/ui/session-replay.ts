@@ -1,4 +1,4 @@
-import { abortOptionalRequests, installOptionalTransport } from "./capture-transport";
+import { abortOptionalRequests, installOptionalTransport, replayGeneration, replayStart } from "./capture-transport";
 import { cleanHeatmap, type CaptureEvent } from "./heatmap-privacy";
 import { maskReplayText } from "./replay-public-text";
 import { ANALYTICS_TOKEN, EVENTS, analyticsChoice, analyticsRoute, replayChoice, heatmapChoice } from "./telemetry";
@@ -28,6 +28,7 @@ export function heatmapRouteAllowed(path:string):boolean {return ["/about","/bra
 export function heatmapAllowed():boolean {return publicCaptureRouteAllowed() && heatmapRouteAllowed(location.pathname) && heatmapChoice();}
 
 type ReplayClient = {
+  onSessionId?(callback:(session:string, windowId:string)=>void):void;
   set_config(options:Record<string,unknown>):void;
   get_property?(name:string):unknown;
   on?(name:string,callback:(result:{ok?:boolean;config?:{heatmaps?:unknown}})=>void):unknown;
@@ -40,6 +41,25 @@ type ReplayWindow = Window & { posthog?: ReplayClient | (unknown[] & { _i: unkno
 let client: ReplayClient | undefined;
 let loading: Promise<void> | undefined;
 let permitted = false, heatmapsPermitted = false;
+let replayPage = "", recordingSession = "", recordingWindow = "";
+// Keep the SDK's separate, memory-only IDs. No aggregate identity, geography,
+// or browser data is copied into a recording. Check again after body decoding.
+function currentFrame(props: Record<string, unknown>): boolean {
+  if (!permitted || !replayAllowed() || !replayPage || location.href !== replayPage) return false;
+  if (props.$current_url !== undefined && props.$current_url !== replayPage) return false;
+  if (recordingSession && props.$session_id !== recordingSession) return false;
+  if (recordingWindow && props.$window_id !== recordingWindow) return false;
+  const frames = props.$snapshot_data;
+  if (!Array.isArray(frames)) return false;
+  if (!frames.length) return props.$current_url === replayPage;
+  const since = replayStart(), now = Date.now();
+  return frames.every(frame => {
+    if (!frame || !Number.isFinite(frame.timestamp) || frame.timestamp < since || frame.timestamp > now) return false;
+    if (frame.type === 4 && frame.data?.href !== replayPage) return false;
+    const link = frame.data?.payload?.href ?? frame.data?.href;
+    return link === undefined || link === replayPage;
+  });
+}
 let providerHeatmapsConfig:unknown=false;
 export function providerHeatmapsAllowed(config:unknown,path:string):boolean {
   if (!heatmapRouteAllowed(path)) return false;
@@ -88,12 +108,24 @@ function applyCapture(instance:ReplayClient){
   const heatmapsActive=heatmapsPermitted && providerHeatmapsEnabled();
   if(!heatmapsActive)abortOptionalRequests("heatmaps");
   instance.set_config({enable_heatmaps:heatmapsActive,capture_heatmaps:heatmapsActive});
-  if(permitted)instance.startSessionRecording();else instance.stopSessionRecording();
+  if (!permitted) { instance.stopSessionRecording(); return; }
+  // The first new full frame must fall strictly after the last stop. A start
+  // queued in the same millisecond cannot outlive that capture generation.
+  const generation = replayGeneration();
+  const start = () => {
+    if (generation === replayGeneration() && Date.now() >= replayStart() &&
+        permitted && replayAllowed() && replayPage === location.href) instance.startSessionRecording();
+  };
+  if (Date.now() >= replayStart()) start();
+  else window.setTimeout(start, 4);
 }
 export async function syncReplay() {
   permitted=replayAllowed();heatmapsPermitted=heatmapAllowed();
+  const nextPage = permitted ? location.href : "";
+  if (replayPage !== nextPage) abortOptionalRequests("replay");
+  replayPage = nextPage;
   if(!permitted && !heatmapsPermitted){stopOptionalCapture();return;}
-  installOptionalTransport({token:ANALYTICS_TOKEN,aggregateEvents:EVENTS,aggregate:()=>analyticsChoice()==="yes",replay:()=>permitted && replayAllowed(),heatmaps:()=>heatmapsPermitted && providerHeatmapsEnabled() && heatmapAllowed()});
+  installOptionalTransport({token:ANALYTICS_TOKEN,aggregateEvents:EVENTS,aggregate:()=>analyticsChoice()==="yes",frame:currentFrame,replay:()=>permitted && replayAllowed(),heatmaps:()=>heatmapsPermitted && providerHeatmapsEnabled() && heatmapAllowed()});
   if(client){applyCapture(client);return;}
   if (!loading) loading = new Promise<void>((resolve, reject) => {
     const configuration = {
@@ -112,14 +144,14 @@ export async function syncReplay() {
         recordHeaders: false, recordBody: false, recordPerformance: false,
         maskCapturedNetworkRequestFn: (request: { name?: string }) => {
           // This callback also redacts replay's page-location metadata.
-          if (request.name) request.name = "https://isitusa.com" + (analyticsRoute(location.pathname) || "/");
-          return request;
+          return permitted && replayAllowed() && location.href === replayPage && request.name === replayPage
+            ? { name: replayPage } : null;
         },
       },
       before_send: (event: CaptureEvent | null) => {
         if(!event)return null;
         if(event.event==="$$heatmap")return heatmapsPermitted && providerHeatmapsEnabled() && heatmapAllowed()?cleanHeatmap(event,location.pathname,ANALYTICS_TOKEN):null;
-        if(event.event!=="$snapshot" || !permitted || !replayAllowed())return null;
+        if(event.event!=="$snapshot" || !currentFrame(event.properties))return null;
         for (const key of Object.keys(event.properties)) {
           if (/url|pathname|referr|initial|utm_/i.test(key)) delete event.properties[key];
         }
@@ -131,6 +163,11 @@ export async function syncReplay() {
       },
       loaded: (instance: ReplayClient) => {
         client = instance;
+        instance.onSessionId?.((session, windowId) => {
+          if (recordingSession && (session !== recordingSession || windowId !== recordingWindow)) abortOptionalRequests();
+          recordingSession = session;
+          recordingWindow = windowId;
+        });
         providerHeatmapsConfig=instance.get_property?.("$heatmaps_enabled_server_side");
         // Public on() API, with the event and property verified in pinned1.438.7.
         instance.on?.("extensionsRemoteConfig", result=>{

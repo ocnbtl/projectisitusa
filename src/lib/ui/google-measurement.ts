@@ -77,6 +77,13 @@ export function googleAnalyticsChoice() {
   }
 }
 
+// Memory only. This object is never passed to the Google frame.
+let area: Record<string, string> = {}, areaExpires = 0;
+export function clearPublicArea() { area = {}; areaExpires = 0; }
+export function publicPageArea() {
+  return Date.now() < areaExpires && measurementPolicyAllowsCapture() ? { ...area } : {};
+}
+
 // One host-verified eligibility result; saved vendor declines remain independent.
 export function eligiblePublicDefault(feature:"aggregate"|"replay"|"heatmaps"="aggregate"): boolean {
   if (!measurementPolicyAllowsCapture()) return false;
@@ -111,7 +118,15 @@ export function resolveGoogleAnalyticsDefault({ settingsOnly = false }: { settin
   if (!eligibilityCheck) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 2500);
+    const headers: Record<string, string> = {};
+    try {
+      const choice = localStorage.getItem(analyticsChoiceKey);
+      if (!settingsOnly && !isPrivateAnalyticsRoute(location.pathname) && choice !== "no") {
+        headers["X-Isitusa-Public-Area"] = choice === "yes" ? "enabled" : "default";
+      }
+    } catch { /* No area request when storage is unavailable. */ }
     eligibilityCheck = fetch("/measurement/default", {
+      headers, referrerPolicy: "no-referrer",
       cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
     })
       .then(response => {
@@ -124,6 +139,18 @@ export function resolveGoogleAnalyticsDefault({ settingsOnly = false }: { settin
         defaultAllowed=policyKnown && response.status===204 && validBits && bits[0]==="1";
         heatmapDefaultAllowed=policyKnown && response.status===204 && validBits && bits[1]==="1";
         replayDefaultAllowed=policyKnown && response.status===204 && validBits && bits[2]==="1";
+        const requested = headers["X-Isitusa-Public-Area"];
+        if (!requested || !validBits || !measurementPolicyAllowsCapture() || isPrivateAnalyticsRoute(location.pathname)) return;
+        const choice = localStorage.getItem(analyticsChoiceKey);
+        if (choice === "no" || (!defaultAllowed && !(requested === "enabled" && choice === "yes"))) return;
+        const country = response.headers.get("X-Isitusa-Country") || "";
+        if (!/^[A-Z]{2}$/.test(country)) return;
+        area = { $geoip_country_code: country };
+        areaExpires = Date.now() + 1800000;
+        const region = response.headers.get("X-Isitusa-Region") || "";
+        if (/^[A-Z0-9]{1,3}$/.test(region)) area.$geoip_subdivision_1_code = region;
+        const city = decodeURIComponent(response.headers.get("X-Isitusa-City") || "");
+        if (/^\p{L}[\p{L}\p{M} .’'-]{0,63}$/u.test(city)) area.$geoip_city_name = city;
       })
       .catch(() => { /* Fail closed if eligibility cannot be confirmed. */ })
       .finally(() => window.clearTimeout(timeout));

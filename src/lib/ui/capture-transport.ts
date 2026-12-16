@@ -1,11 +1,22 @@
 // The optional SDK gets a best-effort, one-shot transport. Failed telemetry is
 // intentionally discarded, never retried after a later privacy withdrawal.
 type Kind = "replay" | "heatmaps";
-type Gates = Record<Kind, () => boolean> & {token?:string; aggregate?: () => boolean; aggregateEvents?:readonly string[]};
+type Gates = Record<Kind, () => boolean> & {token?:string; frame?: (props: Record<string, unknown>) => boolean; aggregate?: () => boolean; aggregateEvents?:readonly string[]};
+const generation = { replay: 0, heatmaps: 0 };
+let recordingBoundary = Date.now();
+export function replayStart() { return recordingBoundary; }
+export function replayGeneration() { return generation.replay; }
 const active = new Map<AbortController, Kind>();
 let installed = false;
 let gates: Gates;
 export function abortOptionalRequests(kind?: Kind) {
+  // Invalidate requests that haven't finished reading their body yet as well
+  // as in-flight sends. An immediate restart must not revive earlier work.
+  if (!kind || kind === "replay") {
+    generation.replay++;
+    recordingBoundary = Date.now() + 1;
+  }
+  if (!kind || kind === "heatmaps") generation.heatmaps++;
   for (const [controller, feature] of active) {
     if (!kind || feature === kind) { controller.abort(); active.delete(controller); }
   }
@@ -30,6 +41,7 @@ export function installOptionalTransport(checks: Gates) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     if (!vendor(url) || method !== "POST") return original(input, init);
+    const started = { ...generation };
     // The site's existing hand-written aggregate sender is separate from the SDK.
     // It validates its own closed event/property schema and current site choice.
     let raw: unknown;
@@ -65,9 +77,11 @@ export function installOptionalTransport(checks: Gates) {
       if (!event || typeof event !== "object" || !event.properties || typeof event.properties !== "object") return acknowledge();
       const next = event.event === "$snapshot" ? "replay" : event.event === "$$heatmap" ? "heatmaps" : undefined;
       if (!next || (kind && kind !== next) || !gates[next]()) return acknowledge();
+      if (started[next] !== generation[next]) return acknowledge();
+      if (next === "replay" && !gates.frame?.(event.properties)) return acknowledge();
       kind=next;
     }
-    if (!kind || !gates[kind]()) return acknowledge();
+    if (!kind || !gates[kind]() || started[kind] !== generation[kind]) return acknowledge();
     const controller=new AbortController();
     active.set(controller,kind);
     const prior=init?.signal || (input instanceof Request ? input.signal : undefined);

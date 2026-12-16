@@ -1,5 +1,6 @@
 import { isPrivateAnalyticsRoute, optionalAnalyticsExcluded } from "./analytics-privacy";
-import { eligiblePublicDefault, measurementPolicyAllowsCapture, preserveLegacyGoogleChoice, trackGoogleEvent } from "./google-measurement";
+import { abortOptionalRequests } from "./capture-transport";
+import { clearPublicArea, eligiblePublicDefault, measurementPolicyAllowsCapture, preserveLegacyGoogleChoice, publicPageArea, trackGoogleEvent } from "./google-measurement";
 
 // Explicit aggregate events only. Separately consented replay lives in session-replay.ts.
 export const ANALYTICS_CHOICE_KEY = "isitusa.analytics-choice.v1";
@@ -23,7 +24,7 @@ export function newSessionId(now: number): string {
   return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
 }
 export type AnalyticsChoice = "yes" | "no";
-export const EVENTS = ["$pageview", "$pageleave", "$web_vitals", "site_active", "page_engagement", "scroll_depth", "county_selected", "map_filter_changed", "zip_search_completed", "species_search_completed", "species_opened", "directory_view_changed", "participation_clicked", "evidence_opened", "source_opened", "county_card_downloaded", "signup_requested", "signup_request_accepted", "signup_request_failed", "sighting_started", "sighting_submitted", "sighting_failed", "contribution_method_selected", "checkout_started", "checkout_opened", "checkout_failed", "crypto_address_copied"] as const;
+export const EVENTS = ["$exception", "$rageclick", "$pageview", "$pageleave", "$web_vitals", "site_active", "page_engagement", "scroll_depth", "county_selected", "map_filter_changed", "zip_search_completed", "species_search_completed", "species_opened", "directory_view_changed", "participation_clicked", "evidence_opened", "source_opened", "county_card_downloaded", "signup_requested", "signup_request_accepted", "signup_request_failed", "sighting_started", "sighting_submitted", "sighting_failed", "contribution_method_selected", "checkout_started", "checkout_opened", "checkout_failed", "crypto_address_copied"] as const;
 export type AnalyticsEvent = typeof EVENTS[number];
 export type EventProperties = Record<string, string | number | boolean | undefined>;
 const ENUMS: Record<string, readonly string[]> = {
@@ -139,7 +140,9 @@ export function heatmapChoice(): boolean {
   } catch { return false; }
 }
 export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatmaps = false) {
+  abortOptionalRequests();
   withdrawn = value === "no";
+  if (withdrawn) forgetPublicView();
   heatmapWithdrawn = !heatmaps;
   try {
     preserveLegacyGoogleChoice();
@@ -153,6 +156,24 @@ export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatm
 }
 // Per-document bookkeeping only. Neither value is persisted.
 let consumedLanding = false;
+let currentView: { path: string; id: string; session: string } | undefined;
+export function forgetPublicView() {
+  currentView = undefined;
+  clearPublicArea();
+}
+// Only report diagnostic events for an observed, unexpired public view.
+export function currentPublicView() {
+  if (!currentView || location.origin !== "https://isitusa.com" || currentView.path !== location.pathname ||
+      analyticsChoice() !== "yes" || !analyticsRoute(location.pathname)) return;
+  try {
+    const session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    const now = Date.now();
+    if (session?.id === currentView.session && localStorage.getItem(ID_KEY) === currentView.id &&
+        Number.isFinite(session.started) && Number.isFinite(session.last) &&
+        session.started <= session.last && session.last <= now &&
+        now - session.last <= 1800000 && now - session.started < 86400000) return currentView;
+  } catch { /* No storage means no diagnostic. */ }
+}
 let renderedMissingPath: string | undefined;
 function landingForThisDocument(): EventProperties {
   const missing = { traffic_channel: "Unknown" };
@@ -166,7 +187,8 @@ function landingForThisDocument(): EventProperties {
 let minuteStart = 0, minuteCount = 0;
 export function track(event: AnalyticsEvent, properties: EventProperties = {}, page?: string, receipt?: string): void {
   if (typeof window === "undefined" || !EVENTS.includes(event)) return;
-  if (event !== "participation_clicked") trackGoogleEvent(event, properties, receipt);
+  const diagnostic = event === "$exception" || event === "$rageclick";
+  if (!diagnostic && event !== "participation_clicked") trackGoogleEvent(event, properties, receipt);
   if (analyticsChoice() !== "yes") return;
   const requested = page ?? window.location.pathname;
   let route = analyticsRoute(requested);
@@ -179,6 +201,8 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
   if (event === "$pageview" && isCurrent) renderedMissingPath = missing ? requested : undefined;
   if (missing || renderedMissingPath === requested) route = "/not-found";
   if (route === "/not-found" && event === "participation_clicked") return;
+  const eligible = isCurrent && route !== "/not-found" && window.location.origin === "https://isitusa.com";
+  if (diagnostic && (!eligible || !currentPublicView())) return;
   const now = Date.now();
   if (now - minuteStart >= 60000) { minuteStart = now; minuteCount = 0; }
   if (minuteCount >= 30) return;
@@ -189,6 +213,7 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
     try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { /* Replace malformed state. */ }
     if (!session || !SESSION_UUID.test(session.id) || !Number.isFinite(session.last) || !Number.isFinite(session.started) || !Number.isFinite(session.count) || now < session.last || now - session.last > 1800000 || now - session.started >= 86400000) session = { id: newSessionId(now), last: now, started: now, count: 0 };
     if (session.count >= 500) return;
+    if (diagnostic && (currentView?.session !== session.id || currentView.id !== id)) return;
     const firstView = event === "$pageview" && session.hasEntry !== true;
     const entry = firstView ? landingForThisDocument() : {};
     if (event === "$pageview") consumedLanding = true;
@@ -198,13 +223,25 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
     const body = JSON.stringify({ api_key: ANALYTICS_TOKEN, distinct_id: id, event, timestamp: new Date(now).toISOString(), properties: {
       ...entry, $raw_user_agent: family,
-      ...safeProperties(properties),
+      ...(diagnostic ? {} : safeProperties(properties)),
+      ...(event === "$pageview" && eligible ? { ...publicPageArea(), isitusa_signals_version: 1 } : {}),
+      ...(event === "$rageclick" ? { isitusa_signals_version: 1, interaction: "repeated_public_control" } : {}),
+      ...(event === "$exception" ? {
+        isitusa_signals_version: 1, $lib: "web",
+        $exception_list: [{
+          type: typeof properties.kind === "string" && ["TypeError", "ReferenceError", "RangeError", "SyntaxError"].includes(properties.kind) ? properties.kind : "Error",
+          value: "Uncaught error in the public site bundle",
+          mechanism: { type: "onerror", handled: false, synthetic: false },
+        }],
+      } : {}),
       ...(event === "$pageleave" ? { $prev_pageview_pathname: route } : {}),
       $current_url: "https://isitusa.com" + route, $pathname: route,
       $host: "isitusa.com", $session_id: session.id, $process_person_profile: false, $is_identified: false,
       $geoip_disable: true, $ip: "0.0.0.0", ip: "0.0.0.0", schema_version: 1, environment: "production",
       viewport: window.innerWidth < 640 ? "phone" : window.innerWidth < 1024 ? "tablet" : "desktop",
     } });
+    if (event === "$pageview") currentView = eligible ? { path: requested, id, session: session.id } : undefined;
+    if (event === "$pageleave" && requested === currentView?.path) currentView = undefined;
     void fetch("https://us.i.posthog.com/i/v0/e/", { method: "POST", body, headers: { "Content-Type": "text/plain" }, credentials: "omit", referrerPolicy: "no-referrer", keepalive: true }).catch(() => {});
   } catch { /* Analytics must never block a visitor's task. */ }
 }
