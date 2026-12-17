@@ -38,6 +38,9 @@ let previousPage = "";
 let explicitlyWithdrawn = false;
 let defaultAllowed = false, replayDefaultAllowed = false, heatmapDefaultAllowed = false, policyKnown = false, policyBlocked = false;
 let eligibilityCheck: Promise<void> | undefined;
+let settingsCheck = false;
+let publicRefresh: Promise<void> | undefined;
+export function pendingPublicArea() { return publicRefresh; }
 const outcomeReceipts = new Set<string>();
 
 export const googleMeasurementConfigured = /^G-[A-Z0-9]{6,16}$/.test(measurementId);
@@ -106,7 +109,7 @@ export function preserveLegacyGoogleChoice() {
   if (legacyAllOff() && localStorage.getItem(choiceKey) === null) localStorage.setItem(choiceKey, "no");
 }
 
-export function resolveGoogleAnalyticsDefault({ settingsOnly = false }: { settingsOnly?: boolean } = {}) {
+export function resolveGoogleAnalyticsDefault({ settingsOnly = false }: { settingsOnly?: boolean } = {}): Promise<void> | undefined {
   if (typeof window === "undefined" ||
       location.origin !== origin || (!googlePage(location.pathname) && !(settingsOnly && location.pathname === "/privacy")) || optionalAnalyticsExcluded() ||
       navigator.doNotTrack === "1" || (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
@@ -115,7 +118,21 @@ export function resolveGoogleAnalyticsDefault({ settingsOnly = false }: { settin
   } catch {
     return;
   }
+  // Settings never requests an estimate. Refresh exactly once when the first
+  // public document becomes eligible. Serialize the two policy reads so an
+  // older settlement cannot replace current eligibility.
+  if (!settingsOnly && settingsCheck && eligibilityCheck) {
+    settingsCheck = false;
+    const refresh = eligibilityCheck.then(() => {
+      if (!measurementPolicyAllowsCapture() || isPrivateAnalyticsRoute(location.pathname)) return;
+      eligibilityCheck = undefined;
+      return resolveGoogleAnalyticsDefault();
+    }).finally(() => { publicRefresh = undefined; });
+    publicRefresh = eligibilityCheck = refresh;
+    return refresh;
+  }
   if (!eligibilityCheck) {
+    settingsCheck = settingsOnly;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 2500);
     const headers: Record<string, string> = {};

@@ -1,8 +1,8 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useReportWebVitals } from "next/web-vitals";
 import { usePathname } from "next/navigation";
-import { ANALYTICS_CHOICE_EVENT, analyticsChoice, analyticsRoute, forgetPublicView, participationDestination, privacySignal, replayChoice, heatmapChoice, setAnalyticsChoice, track, type AnalyticsChoice } from "@/lib/ui/telemetry";
+import { ANALYTICS_CHOICE_EVENT, analyticsChoice, geoipChoice, analyticsRoute, forgetPublicView, participationDestination, privacySignal, replayChoice, heatmapChoice, setAnalyticsChoice, track, type AnalyticsChoice } from "@/lib/ui/telemetry";
 import { stopOptionalCapture, syncReplay } from "@/lib/ui/session-replay";
 import { googleAnalyticsChoice, googleMeasurementConfigured, measurementPolicyHardBlocked, resolveGoogleAnalyticsDefault, setGoogleAnalyticsChoice, syncGooglePage } from "@/lib/ui/google-measurement";
 import { optionalAnalyticsExcluded } from "@/lib/ui/analytics-privacy";
@@ -141,12 +141,32 @@ export function PrivacyControls() {
     if (check) void check.then(() => { if (active) sync(); }); else sync();
     window.addEventListener(ANALYTICS_CHOICE_EVENT, sync);
     window.addEventListener("storage", sync);
-    return () => { active = false; window.removeEventListener(ANALYTICS_CHOICE_EVENT, sync); window.removeEventListener("storage", sync); };
+    window.addEventListener("pageshow", sync);
+    return () => {
+      active = false;
+      window.removeEventListener(ANALYTICS_CHOICE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", sync);
+    };
   }, []);
   void version;
-  const save = ({site, replay, google, heatmaps=false}: PrivacyPreferences) => {
-    if (google !== undefined) setGoogleAnalyticsChoice(google);
-    setAnalyticsChoice(site ? "yes" : "no", replay, heatmaps);
+  const save = (choices: PrivacyPreferences, changed: keyof PrivacyPreferences | "all") => {
+    const allOff = changed === "all";
+    const blocked = privacySignal() || optionalAnalyticsExcluded() || measurementPolicyHardBlocked();
+    const currentSite = analyticsChoice() === "yes";
+    // A rendered checkbox can be older than a withdrawal in another tab.
+    if (!allOff && (blocked || (changed === "geoip" && !currentSite))) {
+      setVersion(v => v + 1);
+      return;
+    }
+    const site = !allOff && (changed === "site" ? choices.site : currentSite);
+    const replay = !allOff && (changed === "replay" ? choices.replay : replayChoice());
+    const heatmaps = !allOff && (changed === "heatmaps" ? choices.heatmaps === true : heatmapChoice());
+    const geoip = allOff || (changed === "site" && !site) ? false
+      : changed === "geoip" ? choices.geoip : undefined;
+    if (allOff) setGoogleAnalyticsChoice(false);
+    else if (changed === "google" && choices.google !== undefined) setGoogleAnalyticsChoice(choices.google);
+    setAnalyticsChoice(site ? "yes" : "no", replay, heatmaps, geoip);
     stopOptionalCapture();
     syncGooglePage(location.pathname);
     setMessage("The checkboxes above show your current settings for this tab.");
@@ -154,28 +174,41 @@ export function PrivacyControls() {
   return <section id="privacy-choices" className={styles.notice} aria-labelledby="privacy-choices-title" data-private>
     <h2 id="privacy-choices-title">Your Privacy Choices</h2>
     <p>Choose which services to allow. If your browser can’t save your choices, you may need to set them again on your next visit.</p>
-    {!ready ? <p role="status">Checking your saved choices...</p> : <PrivacyNotice initialSite={analyticsChoice()==="yes"} initialReplay={replayChoice()} initialHeatmaps={heatmapChoice()} google={googleMeasurementConfigured?googleAnalyticsChoice():undefined} googleChecking={false} browserSignal={privacySignal() || optionalAnalyticsExcluded() || measurementPolicyHardBlocked()} onDismiss={()=>{}} onSave={save}/>}
+    {!ready ? <p role="status">Checking your saved choices...</p> : <PrivacyNotice initialSite={analyticsChoice()==="yes"} initialGeoip={geoipChoice()} initialReplay={replayChoice()} initialHeatmaps={heatmapChoice()} google={googleMeasurementConfigured?googleAnalyticsChoice():undefined} googleChecking={false} browserSignal={privacySignal() || optionalAnalyticsExcluded() || measurementPolicyHardBlocked()} onDismiss={()=>{}} onSave={save}/>}
     <p role="status" aria-live="polite">{message}</p>
     <noscript>Optional analytics cannot run without JavaScript.</noscript>
   </section>;
 }
 
-type PrivacyPreferences = { site: boolean; google?: boolean; replay: boolean; heatmaps?: boolean };
+type PrivacyPreferences = { site: boolean; geoip?: boolean; google?: boolean; replay: boolean; heatmaps?: boolean };
 
 // Shared with the synthetic preview. This is an inline section, never a dialog.
-export function PrivacyNotice({initialSite,initialReplay,initialHeatmaps=false,google,googleChecking,browserSignal,onSave}: {
-  initialSite:boolean; initialReplay:boolean; initialHeatmaps?:boolean; google?:boolean; googleChecking:boolean;
-  browserSignal:boolean; onDismiss:()=>void; onSave:(choices:PrivacyPreferences)=>void;
+export function PrivacyNotice({initialSite,initialGeoip=false,initialReplay,initialHeatmaps=false,google,googleChecking,browserSignal,onSave}: {
+  initialSite:boolean; initialGeoip?:boolean; initialReplay:boolean; initialHeatmaps?:boolean; google?:boolean; googleChecking:boolean;
+  browserSignal:boolean; onDismiss:()=>void; onSave:(choices:PrivacyPreferences, changed:keyof PrivacyPreferences | "all")=>void;
 }) {
+  const geoipHelp = useId();
+  const canChooseGeoip = initialSite && !browserSignal && !googleChecking;
   return <div className={styles.controls}>
     {browserSignal && <p>A privacy signal or staff exclusion keeps optional analytics and replay off in this browser.</p>}
     <fieldset disabled={browserSignal || googleChecking}>
       <legend>Optional measurement</legend>
-      {google!==undefined && <label className={styles.option}><input type="checkbox" checked={!browserSignal && google} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:initialHeatmaps,google:e.target.checked})}/><span>Google Analytics<small>Counts visits and public browsing actions.</small></span></label>}
-      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialSite} onChange={e=>onSave({site:e.target.checked,replay:initialReplay,heatmaps:initialHeatmaps})}/><span>Site analytics<small>Counts visits, return visits, repeated clicks and script errors. Page views can include your approximate location, even with replay off.</small></span></label>
-      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialReplay} onChange={e=>onSave({site:initialSite,replay:e.target.checked,heatmaps:initialHeatmaps})}/><span>Masked session replay<small>Records masked activity on About, Brand, Approach, Data sources and Credits. When site analytics is also on, we can link a new recording to your visit, browser ID and approximate location. Forms and private pages are excluded.</small></span></label>
-      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialHeatmaps} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:e.target.checked})}/><span>Heatmaps<small>Counts pointer positions on About, Brand and Approach, without text or element identifiers.</small></span></label>
+      {google!==undefined && <label className={styles.option}><input type="checkbox" checked={!browserSignal && google} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:initialHeatmaps,google:e.target.checked}, "google")}/><span>Google Analytics<small>Counts visits and public browsing actions.</small></span></label>}
+      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialSite} onChange={e=>onSave({site:e.target.checked,replay:initialReplay,heatmaps:initialHeatmaps,geoip:e.target.checked ? undefined : false}, "site")}/><span>Site analytics<small>Counts visits, return visits, repeated clicks and script errors. Our host can estimate your city, region and country from your connection.</small></span></label>
+      <label className={styles.option}>
+        <input type="checkbox" aria-labelledby={geoipHelp + "-name"} aria-describedby={geoipHelp}
+          disabled={!canChooseGeoip} checked={canChooseGeoip && initialGeoip}
+          onChange={e => onSave({site:initialSite, replay:initialReplay, heatmaps:initialHeatmaps, geoip:e.target.checked}, "geoip")} />
+        <span><span id={geoipHelp + "-name"}>PostHog location estimates</span>
+          <small id={geoipHelp}>
+            Off by default. On eligible public page views, PostHog uses your IP address to estimate your area and approximate coordinates, then discards the address. No GPS is involved.
+            {!initialSite && !browserSignal && !googleChecking && " Turn on Site analytics first to use this option."}
+          </small>
+        </span>
+      </label>
+      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialReplay} onChange={e=>onSave({site:initialSite,replay:e.target.checked,heatmaps:initialHeatmaps}, "replay")}/><span>Masked session replay<small>Records masked activity on About, Brand, Approach, Data sources and Credits. When site analytics is also on, we can link a new recording to your visit, browser ID and approximate location. Forms and private pages are excluded.</small></span></label>
+      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialHeatmaps} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:e.target.checked}, "heatmaps")}/><span>Heatmaps<small>Counts pointer positions on About, Brand and Approach, without text or element identifiers.</small></span></label>
     </fieldset>
-    <div className={styles.actions}><button type="button" onClick={()=>onSave({site:false,replay:false,heatmaps:false,google:false})}>Turn all off</button></div>
+    <div className={styles.actions}><button type="button" onClick={()=>onSave({site:false,replay:false,heatmaps:false,google:false,geoip:false}, "all")}>Turn all off</button></div>
   </div>;
 }

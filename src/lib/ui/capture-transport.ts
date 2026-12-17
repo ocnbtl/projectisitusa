@@ -10,6 +10,29 @@ export function replayGeneration() { return generation.replay; }
 const active = new Map<AbortController, Kind>();
 let installed = false;
 let gates: Gates;
+// Optional area estimates are one-shot pageviews, never SDK captures. Send the
+// already-validated string directly, without waiting for the SDK body decoder.
+let directFetch: typeof fetch | undefined;
+const areaRequests = new Set<AbortController>();
+export function abortAreaRequests() {
+  for (const request of areaRequests) request.abort();
+  areaRequests.clear();
+}
+export function sendAreaPageview(body: string, stillAllowed: () => boolean) {
+  const request = new AbortController();
+  areaRequests.add(request);
+  const timer = setTimeout(() => request.abort(), 10000);
+  const done = () => { clearTimeout(timer); areaRequests.delete(request); };
+  try {
+    const send = directFetch ?? window.fetch.bind(window);
+    if (!stillAllowed() || request.signal.aborted) { done(); return; }
+    void send("https://us.i.posthog.com/i/v0/e/", {
+      method: "POST", body, headers: { "Content-Type": "text/plain" },
+      signal: request.signal, keepalive: false, credentials: "omit",
+      referrerPolicy: "no-referrer", redirect: "error", cache: "no-store",
+    }).then(done, done);
+  } catch { done(); }
+}
 export function abortOptionalRequests(kind?: Kind) {
   // Invalidate requests that haven't finished reading their body yet as well
   // as in-flight sends. An immediate restart must not revive earlier work.
@@ -38,6 +61,7 @@ export function installOptionalTransport(checks: Gates) {
   if (installed || typeof window === "undefined" || typeof window.fetch !== "function") return;
   installed = true;
   const original = window.fetch.bind(window);
+  directFetch = original;
   window.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
@@ -63,6 +87,8 @@ export function installOptionalTransport(checks: Gates) {
       const record=raw as Record<string,unknown>;
       const aggregate=Object.keys(record).sort().join(",")==="api_key,distinct_id,event,properties,timestamp"
         && record.api_key===gates.token && typeof record.event==="string"
+        && (record.properties as Record<string, unknown> | undefined)?.$geoip_disable === true
+        && !Object.hasOwn(record.properties as object, "isitusa_area_request_version")
         && gates.aggregateEvents?.includes(record.event);
       return aggregate && gates.aggregate?.() && new URL(url,location.href).pathname === "/i/v0/e/"
         ? original(input,init) : acknowledge();

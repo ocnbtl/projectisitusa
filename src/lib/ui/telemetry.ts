@@ -1,6 +1,7 @@
 import { isPrivateAnalyticsRoute, optionalAnalyticsExcluded } from "./analytics-privacy";
-import { abortOptionalRequests } from "./capture-transport";
-import { clearPublicArea, eligiblePublicDefault, measurementPolicyAllowsCapture, preserveLegacyGoogleChoice, publicPageArea, trackGoogleEvent, preferenceKey } from "./google-measurement";
+import { abortAreaRequests, abortOptionalRequests, sendAreaPageview } from "./capture-transport";
+import { ISO_COUNTRIES } from "./measurement-region";
+import { clearPublicArea, eligiblePublicDefault, measurementPolicyAllowsCapture, pendingPublicArea, preserveLegacyGoogleChoice, publicPageArea, trackGoogleEvent, preferenceKey } from "./google-measurement";
 
 // Explicit aggregate events only. Separately consented replay lives in session-replay.ts.
 export const ANALYTICS_CHOICE_KEY = "isitusa.analytics-choice.v1";
@@ -188,7 +189,24 @@ export function heatmapChoice(): boolean {
     return eligiblePublicDefault("heatmaps");
   } catch { return false; }
 }
-export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatmaps = false) {
+const AREA_CHOICE_KEY = "isitusa.posthog-geoip-choice.v1";
+// This additional choice is never inferred from regional defaults or an
+// older site grant. Bind it to the same completed settings revision.
+function areaGrant(): string | undefined {
+  try {
+    if (analyticsChoice() !== "yes" || !measurementPolicyAllowsCapture() ||
+        localStorage.getItem(ANALYTICS_CHOICE_KEY) !== "yes") return;
+    const revision = localStorage.getItem(preferenceKey);
+    if (revision && /^yes:[1-9][0-9]{0,11}$/.test(revision) &&
+        localStorage.getItem(AREA_CHOICE_KEY) === revision &&
+        localStorage.getItem(preferenceKey) === revision) return revision;
+  } catch { /* No usable preference. */ }
+}
+export function geoipChoice(): boolean { return !!areaGrant(); }
+export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatmaps = false, geoip?: boolean) {
+  const area = value === "yes" && (geoip === undefined ? geoipChoice() :
+    geoip === true && analyticsChoice() === "yes" && measurementPolicyAllowsCapture());
+  cancelArea();
   abortOptionalRequests();
   recordableView = undefined;
   withdrawn = value === "no";
@@ -205,8 +223,11 @@ export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatm
     localStorage.setItem(ANALYTICS_CHOICE_KEY, value);
     localStorage.setItem(REPLAY_CHOICE_KEY, replay ? "yes:" + revision : "no");
     localStorage.setItem(HEATMAP_CHOICE_KEY, heatmaps ? "yes" : "no");
+    if (area) localStorage.setItem(AREA_CHOICE_KEY, "yes:" + revision);
+    else localStorage.removeItem(AREA_CHOICE_KEY);
     if (value === "no") { localStorage.removeItem(ID_KEY); localStorage.removeItem(SESSION_KEY); }
     if (localStorage.getItem(preferenceKey) !== pending ||
+        localStorage.getItem(AREA_CHOICE_KEY) !== (area ? "yes:" + revision : null) ||
         localStorage.getItem(ANALYTICS_CHOICE_KEY) !== value ||
         localStorage.getItem(REPLAY_CHOICE_KEY) !== (replay ? "yes:" + revision : "no") ||
         localStorage.getItem(HEATMAP_CHOICE_KEY) !== (heatmaps ? "yes" : "no")) throw Error("Preference write interrupted");
@@ -219,7 +240,7 @@ export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatm
     for (const key of [ANALYTICS_CHOICE_KEY, REPLAY_CHOICE_KEY, HEATMAP_CHOICE_KEY]) {
       try { localStorage.setItem(key, "no"); } catch { /* Storage unavailable. */ }
     }
-    for (const key of [ID_KEY, SESSION_KEY]) {
+    for (const key of [ID_KEY, SESSION_KEY, AREA_CHOICE_KEY]) {
       try { localStorage.removeItem(key); } catch { /* Storage unavailable. */ }
     }
   }
@@ -312,8 +333,70 @@ function landingForThisDocument(): EventProperties {
   } catch { return missing; }
 }
 let minuteStart = 0, minuteCount = 0;
+let areaWatching = false;
+let areaGeneration = 0, activeGrant: string | undefined;
+function cancelArea() { areaGeneration++; abortAreaRequests(); }
+function renderedProfile(path: string, properties: EventProperties): string | undefined {
+  const id = safeProperties(properties).species_id;
+  if (typeof id !== "string" || !/^\/species\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)) return;
+  const main = document.querySelector<HTMLElement>("main#main-content");
+  if (main?.dataset?.profilePath === path && main.dataset.speciesId === id) return id;
+}
+function renderedDirectory(path: string) {
+  const current = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  const label = document.querySelector("main#main-content.species-page nav.directory-pagination span")?.textContent;
+  const pages = label?.trim().match(/^Page ([1-9]\d*) of ([1-9]\d*)$/);
+  return current?.href === location.origin + path && pages && path === "/species/page/" + pages[1] &&
+    Number.isSafeInteger(Number(pages[2])) && Number(pages[1]) >= 2 && Number(pages[1]) <= Number(pages[2]);
+}
+function areaPage(path: string, family: string | undefined): boolean {
+  if (!family || !["EdgiOS","EdgA","Edg","OPR","SamsungBrowser","Firefox","FxiOS","CriOS","Chrome","Safari"].includes(family) ||
+      location.origin !== "https://isitusa.com" || location.href !== location.origin + path ||
+      !document.querySelector("main") ||
+      document.querySelector("main.not-found-page, main [data-private], main iframe, main [contenteditable]")) return false;
+  // The public atlas embeds its search controls even on first render. Only
+  // the idle, empty controls are permitted. Never inspect any input value.
+  if (document.querySelector(path === "/"
+    ? 'main form:not(.atlas-search[role="search"]), main form.atlas-search :focus, main form.atlas-search input:not(:placeholder-shown)'
+    : "main form")) return false;
+  if (!["/", "/species", "/research", "/about", "/brand", "/approach", "/data-sources", "/credits", "/observations", "/terms"].includes(path) &&
+      !/^\/species\/(?:page\/(?:[2-9]|[1-9]\d+)|[a-z0-9]+(?:-[a-z0-9]+)*)$/.test(path)) return false;
+  if (path.startsWith("/species/page/") && !renderedDirectory(path)) return false;
+  // Only the existing trusted, same-origin regional response can establish
+  // a fresh known area. No estimate is copied into an enriched request.
+  return ISO_COUNTRIES.has(publicPageArea().$geoip_country_code);
+}
+function watchAreaWithdrawal() {
+  if (areaWatching) return;
+  areaWatching = true;
+  window.addEventListener("storage", e => {
+    if (!e.key || [AREA_CHOICE_KEY, ANALYTICS_CHOICE_KEY, preferenceKey, ID_KEY, "isitusa.analytics-exclude.v1"].includes(e.key) ||
+        (e.key === SESSION_KEY && !currentPublicView())) cancelArea();
+  });
+  // The controller also emits this event after routine policy synchronization.
+  // Do not discard an authorized view just because its route re-rendered.
+  window.addEventListener(ANALYTICS_CHOICE_EVENT, () => {
+    if (analyticsChoice() !== "yes" || activeGrant !== areaGrant()) cancelArea();
+  });
+  for (const name of ["pagehide", "popstate", "hashchange"]) {
+    window.addEventListener(name, cancelArea);
+  }
+}
 export function track(event: AnalyticsEvent, properties: EventProperties = {}, page?: string, receipt?: string): void {
   if (typeof window === "undefined" || !EVENTS.includes(event)) return;
+  if (areaWatching && (event === "$pageview" || event === "$pageleave")) cancelArea();
+  const refresh = event === "$pageview" && pendingPublicArea();
+  if (refresh && analyticsChoice() === "yes" && analyticsRoute(location.pathname)) {
+    const url = location.href, revision = areaGrant(), generation = areaGeneration;
+    const observed = safeProperties(properties);
+    activeGrant = revision;
+    watchAreaWithdrawal();
+    void refresh.then(() => {
+      if (generation === areaGeneration && location.href === url && revision === areaGrant() &&
+          analyticsChoice() === "yes") track(event, observed, page, receipt);
+    }).catch(() => {});
+    return;
+  }
   const diagnostic = event === "$exception" || event === "$rageclick";
   if (!diagnostic && event !== "participation_clicked") trackGoogleEvent(event, properties, receipt);
   if (analyticsChoice() !== "yes") return;
@@ -329,6 +412,7 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
   if (missing || renderedMissingPath === requested) route = "/not-found";
   if (route === "/not-found" && event === "participation_clicked") return;
   const eligible = isCurrent && route !== "/not-found" && window.location.origin === "https://isitusa.com";
+  const grant = event === "$pageview" && eligible ? areaGrant() : undefined;
   if (diagnostic && (!eligible || !currentPublicView())) return;
   const now = Date.now();
   if (now - minuteStart >= 60000) { minuteStart = now; minuteCount = 0; }
@@ -351,10 +435,13 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
     const candidate = event === "$pageview" && eligible && publicCaptureRouteAllowed();
     if (candidate) prepareRecordingChoice();
     const linkable = candidate && replayChoice() ? recordingRevision() : undefined;
+    const profile = event === "$pageview" && route === "/species/[species]";
+    const identity = profile ? renderedProfile(requested, properties) : undefined;
+    const enriched = grant && areaGrant() === grant && areaPage(requested, family) && (!profile || !!identity);
     const body = JSON.stringify({ api_key: ANALYTICS_TOKEN, distinct_id: id, event, timestamp: new Date(now).toISOString(), properties: {
-      ...entry, $raw_user_agent: family,
-      ...(diagnostic ? {} : safeProperties(properties)),
-      ...(event === "$pageview" && eligible ? { ...publicPageArea(), isitusa_signals_version: 1 } : {}),
+      ...(enriched ? { traffic_channel: entry.traffic_channel, traffic_source: entry.traffic_source } : entry), $raw_user_agent: family,
+      ...(profile ? (identity ? { species_id: identity } : {}) : diagnostic || enriched ? {} : safeProperties(properties)),
+      ...(event === "$pageview" && eligible ? { ...(grant ? {} : publicPageArea()), isitusa_signals_version: 1 } : {}),
       ...(linkable ? { isitusa_replay_link_version: 1 } : {}),
       ...(event === "$rageclick" ? { isitusa_signals_version: 1, interaction: "repeated_public_control" } : {}),
       ...(event === "$exception" ? {
@@ -368,12 +455,22 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
       ...(event === "$pageleave" ? { $prev_pageview_pathname: route } : {}),
       $current_url: "https://isitusa.com" + route, $pathname: route,
       $host: "isitusa.com", $session_id: session.id, $process_person_profile: false, $is_identified: false,
-      $geoip_disable: true, $ip: "0.0.0.0", ip: "0.0.0.0", schema_version: 1, environment: "production",
+      ...(enriched ? { isitusa_area_request_version: 1 } : { $geoip_disable: true, $ip: "0.0.0.0", ip: "0.0.0.0" }),
+      schema_version: 1, environment: "production",
       viewport: window.innerWidth < 640 ? "phone" : window.innerWidth < 1024 ? "tablet" : "desktop",
     } });
     if (currentView && (currentView.id !== id || currentView.session !== session.id ||
         (event === "$pageleave" && requested === currentView.path))) releaseView();
-    void fetch("https://us.i.posthog.com/i/v0/e/", { method: "POST", body, headers: { "Content-Type": "text/plain" }, credentials: "omit", referrerPolicy: "no-referrer", keepalive: true }).catch(() => {});
+    if (enriched) {
+      activeGrant = grant;
+      watchAreaWithdrawal();
+      const frozenSession = session.id;
+      sendAreaPageview(body, () => grant === areaGrant() && areaPage(requested, family) &&
+        (!profile || renderedProfile(requested, properties) === identity) &&
+        localStorage.getItem(ID_KEY) === id && JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.id === frozenSession);
+    } else {
+      void fetch("https://us.i.posthog.com/i/v0/e/", { method: "POST", body, headers: { "Content-Type": "text/plain" }, credentials: "omit", referrerPolicy: "no-referrer", keepalive: true }).catch(() => {});
+    }
     if (event === "$pageview") {
       if (currentView) releaseView();
       currentView = eligible ? { path: requested, id, session: session.id, started: session.started } : undefined;
