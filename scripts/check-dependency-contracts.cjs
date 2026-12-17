@@ -3,6 +3,11 @@ const { Readable } = require('node:stream');
 const { parse: sync } = require('csv-parse/sync');
 const { parse: stream } = require('csv-parse');
 (async () => {
+  // Verify the actual DBF reader resolves Node's UTF-8 decoder, including on clean installs.
+  const fromShapefile = require('node:module').createRequire(require.resolve('shapefile'));
+  const { TextDecoder } = fromShapefile('text-encoding');
+  assert.equal(TextDecoder, require('node:util').TextDecoder);
+  assert.equal(new TextDecoder('utf-8').decode(Buffer.from('Añasco')), 'Añasco');
   // These options underpin research row provenance: quoted newlines, raw bytes,
   // parser line counters, empty lines, BOM, and sync/stream parity.
   const csv = '\uFEFFid,note\r\n1,"a\r\nb"\r\n\r\n2,café';

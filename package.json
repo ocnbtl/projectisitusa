@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:clean": "node scripts/clean-next.mjs && next dev",
-    "build": "npm run check:build-policy && npm run check:native-tools && npm run lint && npm run check:dependency-security && node scripts/check-release-coherence.mjs --vercel && node scripts/check-application-research-snapshot.mjs && node scripts/prepare-runtime-assets.mjs && node scripts/prepare-vercel-build.mjs && node scripts/prepare-site-release.mjs && next build",
+    "build": "npm run check:build-policy && npm run check:native-tools && npm run lint && npm run check:dependency-security && node scripts/check-release-coherence.mjs --vercel && node scripts/check-application-research-snapshot.mjs && node scripts/prepare-runtime-assets.mjs && npm run check:runtime-assets && node scripts/prepare-vercel-build.mjs && node scripts/prepare-site-release.mjs && next build",
     "start": "next start",
     "lint": "node scripts/lint-app.cjs",
     "typecheck": "tsc --noEmit",
@@ -131,7 +131,7 @@
     "typecheck:app": "tsc --noEmit --project tsconfig.app.json",
     "check:build-policy": "node --test scripts/test-build-policy.cjs && node scripts/check-build-policy.cjs",
     "check:native-tools": "node scripts/check-native-tools.cjs && node scripts/check-dependency-contracts.cjs",
-    "check:dependency-security": "npm audit --omit=dev --audit-level=low",
+    "check:dependency-security": "npm audit --omit=dev --audit-level=low && npm audit --include=dev --audit-level=low",
     "check:security-boundaries": "node --import tsx scripts/test-participation-security.ts && node --import tsx scripts/test-download-budgets.ts"
   },
   "dependencies": {
@@ -163,8 +163,9 @@
     "eslint": "^9.38.0",
     "eslint-config-next": "15.5.29",
     "shapefile": "^0.6.6",
-    "sharp": "0.34.5",
+    "sharp": "0.35.5",
     "tailwindcss": "^4.1.14",
+    "text-encoding": "file:./scripts/shapefile-text-encoding",
     "topojson-server": "^3.0.1",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3"
@@ -177,8 +178,7 @@
   "allowScripts": {
     "unrs-resolver@1.11.1": false,
     "fsevents@2.3.3": false,
-    "esbuild@0.28.2": false,
-    "sharp@0.34.5": false
+    "esbuild@0.28.2": false
   },
   "overrides": {
     "next": {
