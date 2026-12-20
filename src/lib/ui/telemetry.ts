@@ -1,6 +1,7 @@
 import { isPrivateAnalyticsRoute, optionalAnalyticsExcluded } from "./analytics-privacy";
 import { abortAreaRequests, abortOptionalRequests, sendAreaPageview } from "./capture-transport";
 import { ISO_COUNTRIES } from "./measurement-region";
+import { readingRoute, readingSurface } from "./replay-reading";
 import { clearPublicArea, eligiblePublicDefault, measurementPolicyAllowsCapture, pendingPublicArea, preserveLegacyGoogleChoice, publicPageArea, trackGoogleEvent, preferenceKey } from "./google-measurement";
 
 // Explicit aggregate events only. Separately consented replay lives in session-replay.ts.
@@ -10,6 +11,7 @@ export const ANALYTICS_SETTINGS_EVENT = "isitusa:analytics-settings";
 const ID_KEY = "isitusa.analytics-id.v1", SESSION_KEY = "isitusa.analytics-session.v1";
 export const ANALYTICS_TOKEN = "phc_BqJFVdN3fJkmLaaaVkDkLbsBgHrLk2v2cbMGTMCCq8dw"; // Public ingestion token, project 644720.
 export const REPLAY_CHOICE_KEY = "isitusa.replay-choice.v1";
+const READING_KEY = "isitusa.replay-reading.v1";
 export const HEATMAP_CHOICE_KEY = "isitusa.heatmap-choice.v1";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -203,7 +205,16 @@ function areaGrant(): string | undefined {
   } catch { /* No usable preference. */ }
 }
 export function geoipChoice(): boolean { return !!areaGrant(); }
-export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatmaps = false, geoip?: boolean) {
+function readingChoice(): boolean {
+  const revision = localStorage.getItem(preferenceKey);
+  const choice = localStorage.getItem(REPLAY_CHOICE_KEY);
+  const marker = localStorage.getItem(READING_KEY);
+  if (choice === null && marker === null && (revision === null || revision === "yes"))
+    return eligiblePublicDefault("replay");
+  return !!revision && /^yes:[1-9][0-9]{0,11}$/.test(revision) && marker === revision && choice === revision
+    && localStorage.getItem(preferenceKey) === revision;
+}
+export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatmaps = false, geoip?: boolean, readingEnabled = false) {
   const area = value === "yes" && (geoip === undefined ? geoipChoice() :
     geoip === true && analyticsChoice() === "yes" && measurementPolicyAllowsCapture());
   cancelArea();
@@ -214,6 +225,7 @@ export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatm
   heatmapWithdrawn = !heatmaps;
   try {
     const old = localStorage.getItem(preferenceKey);
+    const reading = replay && (readingEnabled === true || readingChoice());
     const revision = Number(old?.split(":")[1] || "0") + 1;
     if (!Number.isSafeInteger(revision) || revision < 1 || revision > 999999999999) throw Error("Invalid preference revision");
     preserveLegacyGoogleChoice();
@@ -222,11 +234,14 @@ export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatm
     if (localStorage.getItem(preferenceKey) !== pending) throw Error("Preference write interrupted");
     localStorage.setItem(ANALYTICS_CHOICE_KEY, value);
     localStorage.setItem(REPLAY_CHOICE_KEY, replay ? "yes:" + revision : "no");
+    if (reading) localStorage.setItem(READING_KEY, "yes:" + revision);
+    else localStorage.removeItem(READING_KEY);
     localStorage.setItem(HEATMAP_CHOICE_KEY, heatmaps ? "yes" : "no");
     if (area) localStorage.setItem(AREA_CHOICE_KEY, "yes:" + revision);
     else localStorage.removeItem(AREA_CHOICE_KEY);
     if (value === "no") { localStorage.removeItem(ID_KEY); localStorage.removeItem(SESSION_KEY); }
     if (localStorage.getItem(preferenceKey) !== pending ||
+        localStorage.getItem(READING_KEY) !== (reading ? "yes:" + revision : null) ||
         localStorage.getItem(AREA_CHOICE_KEY) !== (area ? "yes:" + revision : null) ||
         localStorage.getItem(ANALYTICS_CHOICE_KEY) !== value ||
         localStorage.getItem(REPLAY_CHOICE_KEY) !== (replay ? "yes:" + revision : "no") ||
@@ -240,7 +255,7 @@ export function setAnalyticsChoice(value: AnalyticsChoice, replay = false, heatm
     for (const key of [ANALYTICS_CHOICE_KEY, REPLAY_CHOICE_KEY, HEATMAP_CHOICE_KEY]) {
       try { localStorage.setItem(key, "no"); } catch { /* Storage unavailable. */ }
     }
-    for (const key of [ID_KEY, SESSION_KEY, AREA_CHOICE_KEY]) {
+    for (const key of [ID_KEY, SESSION_KEY, AREA_CHOICE_KEY, READING_KEY]) {
       try { localStorage.removeItem(key); } catch { /* Storage unavailable. */ }
     }
   }
@@ -255,17 +270,20 @@ let expiresAt = 0;
 let recordableView: typeof currentView;
 let viewRevision: string | undefined;
 let viewChanged: (() => void) | undefined;
-// Only public information pages. No atlas location searches, checkout, intake,
-// subscriptions, authentication or team pages enter a recording.
+// Route membership alone never authorizes recording.
 export function replayRouteAllowed(path: string): boolean {
-  return ["/about", "/brand", "/approach", "/data-sources", "/credits"].includes(path);
+  return ["/about", "/brand", "/approach", "/data-sources", "/credits"].includes(path) || readingRoute(path);
 }
 export function publicCaptureRouteAllowed(): boolean {
-  return typeof window !== "undefined"
-    && ["https://isitusa.com", "https://www.isitusa.com"].includes(location.origin)
-    && location.href === location.origin + location.pathname
-    && !location.search && !location.hash && replayRouteAllowed(location.pathname)
-    && !document.querySelector("main form, main textarea, main select, main [contenteditable], main iframe, main [data-private]")
+  if (typeof window === "undefined" || !["https://isitusa.com", "https://www.isitusa.com"].includes(location.origin)
+    || location.href !== location.origin + location.pathname || location.search || location.hash
+    || !replayRouteAllowed(location.pathname)) return false;
+  if (readingRoute(location.pathname)) {
+    try {
+      return readingChoice() && readingSurface(location.pathname) && (!location.pathname.startsWith("/species/page/") || !!renderedDirectory(location.pathname));
+    } catch { return false; }
+  }
+  return !document.querySelector("main form, main textarea, main select, main [contenteditable], main iframe, main [data-private]")
     && publicInputsAllowed();
 }
 function publicInputsAllowed():boolean {
@@ -284,7 +302,7 @@ export function watchPublicView(fn: () => void) {
         // A routine heartbeat from another tab need not release this view.
         try { if (JSON.parse(e.newValue || "null")?.id === currentView?.session) return; } catch { /* invalidate */ }
       }
-      if (!e.key || [SESSION_KEY, ID_KEY, ANALYTICS_CHOICE_KEY, REPLAY_CHOICE_KEY, preferenceKey, "isitusa.analytics-exclude.v1"].includes(e.key)) {
+      if (!e.key || [SESSION_KEY, ID_KEY, ANALYTICS_CHOICE_KEY, REPLAY_CHOICE_KEY, READING_KEY, preferenceKey, "isitusa.analytics-exclude.v1"].includes(e.key)) {
         recordableView = undefined;
         abortOptionalRequests("replay");
       }

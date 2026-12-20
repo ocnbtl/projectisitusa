@@ -1,6 +1,7 @@
 import { abortOptionalRequests, installOptionalTransport, replayGeneration, replayStart } from "./capture-transport";
 import { cleanHeatmap, type CaptureEvent } from "./heatmap-privacy";
 import { maskReplayText } from "./replay-public-text";
+import { readingBlocks, readingFrames, readingRoute, watchReading } from "./replay-reading";
 import { ANALYTICS_TOKEN, EVENTS, analyticsChoice, currentRecordingView, publicCaptureRouteAllowed, replayRouteAllowed, newSessionId, replayChoice, heatmapChoice, watchPublicView, recordingDeadline, recordingRevision, prepareRecordingChoice } from "./telemetry";
 
 export { replayRouteAllowed };
@@ -108,7 +109,8 @@ function approveSnapshot(event: CaptureEvent): CaptureEvent | null {
   if (!scope || typeof id !== "string" || !uuid.test(id) || recent.has(id) || !currentFrame(event.properties)) return null;
   // Allowlist the SDK envelope. Never attach location, person properties or
   // the analytics IDs inside the SDK, its persistence or its event queue.
-  const data = publicFrames(event.properties.$snapshot_data as Frame[], scope);
+  const frames = publicFrames(event.properties.$snapshot_data as Frame[], scope);
+  const data = frames && readingRoute(location.pathname) ? readingFrames(frames,scope) : frames;
   if (!data) return null;
   const props: Record<string, unknown> = { $snapshot_data: data, $snapshot_bytes: new TextEncoder().encode(JSON.stringify(data)).length };
   for (const key of ["token", "distinct_id", "$session_id", "$window_id", "$lib", "$lib_version", "$snapshot_host"]) {
@@ -240,10 +242,15 @@ let watching = false;
 export async function syncReplay() {
   if (!watching && typeof window.addEventListener === "function") {
     watching = true;
+    watchReading(stopReplay,()=>scope && validScope(scope) ? scope : undefined);
     window.addEventListener("pagehide", stopOptionalCapture);
     window.addEventListener("pageshow", event => { if (event.persisted) void syncReplay(); });
   }
   watchPublicView(() => {
+    // A client navigation may have committed its URL before the streamed
+    // profile was present. A fresh validated pageview can now arm it.
+    if (readingRoute(location.pathname) && currentRecordingView() && replayAllowed() &&
+        (!permitted || replayPage !== location.href)) { void syncReplay(); return; }
     if (!permitted || !replayAllowed() || !client || replayPage !== location.href) return;
     invalidate();
     client.stopSessionRecording();
@@ -270,7 +277,7 @@ export async function syncReplay() {
       session_recording: {
         // Inspect the actual rrweb document before accepting follow-ups.
         compress_events: false, maskAllInputs: true, maskTextSelector: "*", maskTextFn: maskReplayText, maskAllElementAttributes: true,
-        blockSelector: "form, input, textarea, select, iframe, img, video, audio, object, embed, [contenteditable], [data-private], [role=dialog]",
+        blockSelector: "form, input, textarea, select, iframe, img, video, audio, object, embed, [contenteditable], [data-private], [role=dialog]," + readingBlocks,
         recordCrossOriginIframes: false, recordCanvas: false,
         recordHeaders: false, recordBody: false, recordPerformance: false,
         maskCapturedNetworkRequestFn: (request: { name?: string }) => {

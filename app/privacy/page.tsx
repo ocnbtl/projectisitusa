@@ -32,7 +32,13 @@ export default function Page() {
         <p>We can associate either estimate with your visit and your browser’s random ID. When site analytics and masked session replay are both on, we can match a new recording to that visit. This helps us spot problems, such as a button that doesn’t respond when you tap it. We keep the estimate with the page view, outside the recording.</p>
         <p>Turning off site analytics or replay stops new recording links and discards recordings waiting to be sent. Recordings made while site analytics was off stay separate.</p>
         <p>We also count rapid repeated clicks on public controls and types of unhandled script errors to find problems with the site. These reports omit button text, error messages, stack traces and the exact position of clicks.</p>
-        <p>We keep search terms, form details, precise locations, and private workspace activity out of analytics. Masked session replay is optional and limited to About, Brand, Approach, Data sources and Credits. Heatmaps are optional and limited to About, Brand and Approach. Heatmaps record pointer positions, interaction types and the width and height of the browser window rounded to the nearest 16 pixels. They exclude text, element identifiers, screen resolution and device model. Replay masks unreviewed text and inputs, skips forms, and is kept for 30 days.</p>
+        <h3 className="font-semibold">What masked session replay shows</h3>
+        <p>Replay helps us see where a page is hard to use. It can show About, Brand, Approach, Data sources and Credits. On Terms, the species directory and species profiles, we use a simplified layout with placeholders for text. The page address can show which species you viewed. On Home and Research, we show only the public layout.</p>
+        <p>Depending on the page, replay can show the size of your browser window, how far you scroll and where you tap or click on public controls. It doesn’t take screenshots or record pointer positions on the map.</p>
+        <p>We leave out the map, searches, filters, county records, forms and corrections. Using these features stops replay on that page. We also skip links with a query or a jump to a section, sighting reports, support and payment pages, and private workspaces.</p>
+        <p>We mask unreviewed text and inputs and keep recordings for 30 days. We keep search terms, form details, precise locations and private workspace activity out of analytics.</p>
+        <h3 className="font-semibold">Heatmaps</h3>
+        <p>Heatmaps are optional and limited to About, Brand and Approach. Heatmaps record pointer positions, interaction types and the width and height of the browser window rounded to the nearest 16 pixels. They exclude text, element identifiers, screen resolution and device model.</p>
         <p>You can change your choices anytime. Turning analytics off stops future collection. Read the privacy policies for <a className="text-link" href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google</a> and <a className="text-link" href="https://posthog.com/privacy" target="_blank" rel="noreferrer">PostHog</a>.</p>
       </details>
       <h2>Contributing and contacting us</h2>
@@ -46,7 +52,7 @@ export default function Page() {
       <p>Read the privacy information from <a className="text-link" href="https://stripe.com/privacy" target="_blank" rel="noreferrer">Stripe</a>, <a className="text-link" href="https://resend.com/legal/privacy-policy" target="_blank" rel="noreferrer">Resend</a>, <a className="text-link" href="https://supabase.com/privacy" target="_blank" rel="noreferrer">Supabase</a>, <a className="text-link" href="https://vercel.com/legal/privacy-notice" target="_blank" rel="noreferrer">Vercel</a> and <a className="text-link" href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noreferrer">Cloudflare</a>.</p>
       <h2>Your choices and questions</h2>
       {contactVerifiedAt ? <p>Contact <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a> to ask about information we hold or request access, correction or removal. Some financial and security records may need to be retained separately.</p> : <p>A verified contact route will be provided before additional services open.</p>}
-      <p className={styles.hint}>ISITUSA is an independent initiative based in the United States. Updated December 16, 2026.</p>
+      <p className={styles.hint}>ISITUSA is an independent initiative based in the United States. Updated December 19, 2026.</p>
     </div>
   </main>;
 }

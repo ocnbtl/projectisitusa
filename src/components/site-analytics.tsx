@@ -166,7 +166,7 @@ export function PrivacyControls() {
       : changed === "geoip" ? choices.geoip : undefined;
     if (allOff) setGoogleAnalyticsChoice(false);
     else if (changed === "google" && choices.google !== undefined) setGoogleAnalyticsChoice(choices.google);
-    setAnalyticsChoice(site ? "yes" : "no", replay, heatmaps, geoip);
+    setAnalyticsChoice(site ? "yes" : "no", replay, heatmaps, geoip, changed === "replay" && replay);
     stopOptionalCapture();
     syncGooglePage(location.pathname);
     setMessage("The checkboxes above show your current settings for this tab.");
@@ -174,6 +174,7 @@ export function PrivacyControls() {
   return <section id="privacy-choices" className={styles.notice} aria-labelledby="privacy-choices-title" data-private>
     <h2 id="privacy-choices-title">Your Privacy Choices</h2>
     <p>Choose which services to allow. If your browser can’t save your choices, you may need to set them again on your next visit.</p>
+    <p>If you saved an earlier choice to allow replay, it still covers only About, Brand, Approach, Data sources and Credits. To include the new pages, turn replay off and back on. If you turned it off, it stays off.</p>
     {!ready ? <p role="status">Checking your saved choices...</p> : <PrivacyNotice initialSite={analyticsChoice()==="yes"} initialGeoip={geoipChoice()} initialReplay={replayChoice()} initialHeatmaps={heatmapChoice()} google={googleMeasurementConfigured?googleAnalyticsChoice():undefined} googleChecking={false} browserSignal={privacySignal() || optionalAnalyticsExcluded() || measurementPolicyHardBlocked()} onDismiss={()=>{}} onSave={save}/>}
     <p role="status" aria-live="polite">{message}</p>
     <noscript>Optional analytics cannot run without JavaScript.</noscript>
@@ -206,7 +207,7 @@ export function PrivacyNotice({initialSite,initialGeoip=false,initialReplay,init
           </small>
         </span>
       </label>
-      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialReplay} onChange={e=>onSave({site:initialSite,replay:e.target.checked,heatmaps:initialHeatmaps}, "replay")}/><span>Masked session replay<small>Records masked activity on About, Brand, Approach, Data sources and Credits. When site analytics is also on, we can link a new recording to your visit, browser ID and approximate location. Forms and private pages are excluded.</small></span></label>
+      <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialReplay} onChange={e=>onSave({site:initialSite,replay:e.target.checked,heatmaps:initialHeatmaps}, "replay")}/><span>Masked session replay<small>Shows a simplified view of selected public pages, including which species profiles you open. We skip maps, searches and forms. With site analytics on, we can link a recording to your visit, browser ID and approximate area.</small></span></label>
       <label className={styles.option}><input type="checkbox" checked={!browserSignal && initialHeatmaps} onChange={e=>onSave({site:initialSite,replay:initialReplay,heatmaps:e.target.checked}, "heatmaps")}/><span>Heatmaps<small>Counts pointer positions on About, Brand and Approach, without text or element identifiers.</small></span></label>
     </fieldset>
     <div className={styles.actions}><button type="button" onClick={()=>onSave({site:false,replay:false,heatmaps:false,google:false,geoip:false}, "all")}>Turn all off</button></div>
