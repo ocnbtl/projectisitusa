@@ -9,7 +9,7 @@ const sensitive = [
   "form","input","textarea","select","[contenteditable]","[data-private]","iframe","dialog","[role=dialog]",
   "#records",".profile-evidence",".profile-map-panel",".profile-participate","#profile-correction",".profile-correction",
   ".species-search-controls",".directory-active-filters",".directory-display-controls",".directory-name-match",
-  ".atlas-map",".atlas-topbar",".atlas-toolbar",".county-sheet",".atlas-notice",".atlas-data-status",
+  ".atlas-map",".atlas-topbar",".atlas-toolbar",".county-sheet",".atlas-notice",".atlas-data-status",".state-picker",
   ".research-page > :not(.research-heading):not(.research-tabs)",".research-heading > :not(.research-heading-copy)",
   ".research-location-controls",".research-state-control",".research-tabs","[role=listbox]"
 ].join(",");
@@ -44,6 +44,20 @@ export function watchReading(stop:()=>void, active:()=>object|undefined) {
     presses.set(scope,entries.slice(-8));
   },true);
 }
+// The hydrated atlas mounts both search boxes even when their panels are
+// closed. Only the untouched pair qualifies. Neither picker enters a frame.
+function closedPickers(main: HTMLElement) {
+  const pickers = main.querySelectorAll(".state-picker");
+  if (pickers.length !== 2) return false;
+  for (const wrapper of [".desktop-state-picker", ".mobile-state-filter"]) {
+    const picker = main.querySelector(wrapper + " > .state-picker");
+    if (!picker || picker.matches(":focus-within") || picker.querySelectorAll("input").length !== 1) return false;
+    const trigger = picker.querySelector(':scope > button.state-picker-trigger[aria-expanded="false"][aria-label="Focus on a state: All states"]');
+    const input = picker.querySelector(':scope > .state-picker-popover[data-open="false"][aria-hidden="true"][inert] > label > input:not([type])[role="combobox"][aria-expanded="false"][aria-label="Find a state"][placeholder="Find a state"]:placeholder-shown');
+    if (!trigger?.getAttribute("aria-controls") || input?.getAttribute("aria-controls") !== trigger.getAttribute("aria-controls")) return false;
+  }
+  return true;
+}
 export function readingSurface(path:string) {
   if (retired === path || location.origin !== "https://isitusa.com") return false;
   const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -55,7 +69,9 @@ export function readingSurface(path:string) {
     // The atlas streams in after the header. All map, toolbar and data
     // descendants are blocked from the initial snapshot and from deltas.
     return (!main || main.matches(".atlas,.atlas-loading,main:not([class])")) &&
-      !document.querySelector('main form:not(.atlas-search[role=search]),main input:not(.atlas-search input),main select,main input:not(:placeholder-shown)');
+      !document.querySelector('.atlas-control-row.has-applied-filters,.atlas-filter-panel[data-open="true"],.mobile-map-search-button[aria-expanded="true"],.atlas-search [aria-expanded="true"]') &&
+      (!document.querySelector("main .state-picker") || (!!main && main.matches(".atlas") && closedPickers(main))) &&
+      !document.querySelector('main form:not(.atlas-search[role=search]),main input:not(.atlas-search input, .atlas .state-picker input),main select,main input:not(:placeholder-shown)');
   }
   if (!main || main.querySelector("form")) return false;
   if (path === "/research") return main.matches(".research-page") && !!main.querySelector(".research-heading");
