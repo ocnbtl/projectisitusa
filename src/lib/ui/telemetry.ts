@@ -71,6 +71,41 @@ export function trafficFamily(ua: string): string | undefined {
   }
 }
 
+// Pageview only. Emit fixed labels, never the input string or version.
+function pageBrowserFields(previous?: string) {
+  try {
+    const ua = navigator.userAgent;
+    if (typeof ua !== "string" || !ua || ua.length > 2048) return { browser_signal: "unknown" };
+    const tools = [
+      "meta-webindexer", "meta-externalagent/", "Meta-ExternalFetcher", "facebookexternalhit",
+      "Google-InspectionTool", "AdsBot-Google", "Googlebot", "GoogleOther", "bingbot", "BingPreview",
+      "DuckDuckBot", "Applebot/", "ExaSearchBot/", "Amazonbot", "GPTBot", "OAI-SearchBot", "ChatGPT-User",
+      "ClaudeBot", "Claude-User", "Claude-SearchBot", "PerplexityBot", "Bytespider", "YandexBot",
+      "Baiduspider", "PetalBot", "AhrefsBot", "SemrushBot", "Pinterestbot", "Twitterbot", "Slackbot",
+      "LinkedInBot", "TelegramBot", "Discordbot", "HeadlessChrome", "Lighthouse",
+      "UptimeRobot", "Puppeteer", "Playwright", "Selenium", "PhantomJS", "curl", "python-requests/"
+    ];
+    for (const name of tools) {
+      const end = name.endsWith("/") ? "" : "\\b";
+      if (new RegExp("\\b" + name + end, "i").test(ua)) return { $raw_user_agent: name };
+    }
+    // Ambiguous automation and privacy-reduced strings are never promoted to a browser.
+    if (navigator.webdriver || /bot|crawler|spider|headless|monitor|preview|webdriver|automati|scanner|prerender/i.test(ua)) {
+      return { browser_signal: "unknown" };
+    }
+    const browser = /\b(?:Edge?|EdgiOS|EdgA)\//.test(ua) ? "Edge"
+      : /\b(?:OPR|Opera)\//.test(ua) ? "Opera"
+      : /\bSamsungBrowser\//.test(ua) ? "Samsung Internet"
+      : /\b(?:Firefox|FxiOS)\//.test(ua) ? "Firefox"
+      : /\b(?:Chrome|CriOS)\//.test(ua) ? "Chrome"
+      : /\bChromium\//.test(ua) ? "Chromium"
+      : /\bSafari\//.test(ua) ? "Safari"
+      : /\bAppleWebKit\//.test(ua) ? "WebKit" : "";
+    if (browser) return { $browser: browser, $raw_user_agent: previous ?? browser };
+  } catch { /* A restricted browser may withhold its agent. */ }
+  return { browser_signal: "unknown" };
+}
+
 export function entryFields(search: string, referrer: string): EventProperties {
   const missing = { traffic_channel: "Unknown" };
   const q = new URLSearchParams(search);
@@ -457,7 +492,8 @@ export function track(event: AnalyticsEvent, properties: EventProperties = {}, p
     const identity = profile ? renderedProfile(requested, properties) : undefined;
     const enriched = grant && areaGrant() === grant && areaPage(requested, family) && (!profile || !!identity);
     const body = JSON.stringify({ api_key: ANALYTICS_TOKEN, distinct_id: id, event, timestamp: new Date(now).toISOString(), properties: {
-      ...(enriched ? { traffic_channel: entry.traffic_channel, traffic_source: entry.traffic_source } : entry), $raw_user_agent: family,
+      ...(enriched ? { traffic_channel: entry.traffic_channel, traffic_source: entry.traffic_source } : entry),
+      ...(event === "$pageview" && eligible ? pageBrowserFields(family) : { $raw_user_agent: family }),
       ...(profile ? (identity ? { species_id: identity } : {}) : diagnostic || enriched ? {} : safeProperties(properties)),
       ...(event === "$pageview" && eligible ? { ...(grant ? {} : publicPageArea()), isitusa_signals_version: 1 } : {}),
       ...(linkable ? { isitusa_replay_link_version: 1 } : {}),

@@ -20,7 +20,7 @@ export default function Page() {
       <PrivacyControls />
       <details>
         <summary className="text-link">What we collect</summary>
-        <p>Google Analytics uses cookies to count visits, see where readers found us, and measure actions such as opening a source. PostHog site analytics is optional and uses random browser and visit IDs. It can count public link clicks, browser families and broad traffic sources, such as a search engine or social network. It omits full browser strings, referring pages and raw campaign values. When site analytics is enabled, Sentry receives a fixed error label if a public research, map or species file fails to load or verify, or if the ZIP lookup service fails. The report omits the page address, ZIP code, county, search terms and browser identifiers.</p>
+        <p>Google Analytics uses cookies to count visits, see where readers found us, and measure actions such as opening a source. PostHog site analytics is optional and uses random browser and visit IDs. PostHog can count public link clicks and broad traffic sources, such as search engines and social networks. On eligible public pages, we classify browser families, browser engines and common automated traffic on your device. Analytics events omit full browser strings, browser versions, device models, referring pages and raw campaign values. When site analytics is enabled, Sentry receives a fixed error label if a public research, map or species file fails to load or verify, or if the ZIP lookup service fails. The report omits the page address, ZIP code, county, search terms and browser identifiers.</p>
         <p>A random ID saved in your browser helps us count return visits. It stays there until you turn off site analytics or clear your browser data. A visit ends after 30 minutes of inactivity or 24 hours.</p>
         <h3 className="font-semibold">How we estimate your area</h3>
         <p>With site analytics on, a public page view can include your approximate city, state or region, and country. Our hosting provider estimates your area from your internet connection. This can happen even when PostHog location estimates are off.</p>
@@ -52,7 +52,7 @@ export default function Page() {
       <p>Read the privacy information from <a className="text-link" href="https://stripe.com/privacy" target="_blank" rel="noreferrer">Stripe</a>, <a className="text-link" href="https://resend.com/legal/privacy-policy" target="_blank" rel="noreferrer">Resend</a>, <a className="text-link" href="https://supabase.com/privacy" target="_blank" rel="noreferrer">Supabase</a>, <a className="text-link" href="https://vercel.com/legal/privacy-notice" target="_blank" rel="noreferrer">Vercel</a> and <a className="text-link" href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noreferrer">Cloudflare</a>.</p>
       <h2>Your choices and questions</h2>
       {contactVerifiedAt ? <p>Contact <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a> to ask about information we hold or request access, correction or removal. Some financial and security records may need to be retained separately.</p> : <p>A verified contact route will be provided before additional services open.</p>}
-      <p className={styles.hint}>ISITUSA is an independent initiative based in the United States. Updated December 19, 2026.</p>
+      <p className={styles.hint}>ISITUSA is an independent initiative based in the United States. Updated December 30, 2026.</p>
     </div>
   </main>;
 }
